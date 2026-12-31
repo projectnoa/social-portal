@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}Settings · Social portal{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<nav class="tabs jump">
+  <a href="#instagram">Instagram</a><a href="#email">Email</a><a href="#notifications">Notifications</a>
+  <a href="#digest">Summary</a><a href="#storage">Storage</a><a href="#general">General</a><a href="#password">Password</a>
+</nav>
+
+{# ------------------------------------------------------------------ Instagram #}
+<section class="card" id="instagram">
+  <h2>Instagram</h2>
+  {% if settings.get('ig_token') %}
+  <dl class="facts">
+    <dt>Account</dt><dd>@{{ settings.get('ig_username') }} {% if settings.get('ig_name') %}({{ settings.get('ig_name') }}){% endif %} · {{ settings.get('ig_account_type')|lower|replace('_', ' ') }}</dd>
+    <dt>Token</dt><dd>{% if settings.get('ig_token_status') == 'invalid' %}<span class="bad">rejected: {{ settings.get('ig_token_error') }}</span>{% else %}working{% endif %}</dd>
+    <dt>Valid until</dt><dd>{{ settings.get('ig_token_expires_at')|dt('%a %d %b %Y, %H:%M') }}{% if not settings.get('ig_token_refreshed_at') %} (estimated - exact after the first renewal){% endif %}</dd>
+    <dt>Renewed</dt><dd>{{ settings.get('ig_token_refreshed_at')|ago }} · the portal renews it every week</dd>
+  </dl>
+  {% endif %}
+  <form method="post" action="/settings/instagram" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>{% if settings.get('ig_token') %}Replace the access token{% else %}Access token{% endif %}
+      <textarea name="ig_token" rows="3" autocomplete="off" spellcheck="false" placeholder="IGAA..."></textarea>
+      <small>From the Meta App Dashboard: Instagram &gt; API setup with Instagram login &gt; Generate access tokens.
+        See <code>docs/meta-setup.md</code>. It's stored encrypted.</small>
+    </label>
+    <div class="row wrap">
+      <button type="submit" name="action" value="save">Save and check</button>
+      {% if settings.get('ig_token') %}
+      <button type="submit" name="action" value="check" class="secondary" formnovalidate>Check connection</button>
+      <button type="submit" name="action" value="refresh" class="secondary" formnovalidate>Renew token now</button>
+      <button type="submit" name="action" value="disconnect" class="danger" formnovalidate data-confirm="Remove the token from the portal? You'll need your Instagram password to make a new one.">Disconnect</button>
+      {% endif %}
+    </div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ Email #}
+<section class="card" id="email">
+  <h2>Email</h2>
+  <p class="muted small">Notifications go out through an existing mail account (SMTP). Most providers want an app password
+    rather than your normal one. Fastmail: smtp.fastmail.com, port 465, SSL. Proton: via Proton Mail Bridge or an SMTP token.</p>
+  <form method="post" action="/settings/email" class="grid-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>SMTP server <input name="smtp_host" value="{{ settings.get('smtp_host') }}" placeholder="smtp.example.com"></label>
+    <label>Port <input type="number" name="smtp_port" value="{{ settings.get('smtp_port') }}" min="1" max="65535"></label>
+    <label>Security
+      <select name="smtp_security">
+        {% for v, l in [('starttls', 'STARTTLS (usually port 587)'), ('ssl', 'SSL/TLS (usually port 465)'), ('none', 'None (local relay only)')] %}
+        <option value="{{ v }}" {% if settings.get('smtp_security') == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Username <input name="smtp_user" value="{{ settings.get('smtp_user') }}" autocomplete="off"></label>
+    <div class="field">
+      <label>Password
+        <input type="password" name="smtp_password" autocomplete="new-password" placeholder="{{ '(saved - leave empty to keep)' if settings.get('smtp_password') else '' }}">
+      </label>
+      {% if settings.get('smtp_password') %}<label class="check small"><input type="checkbox" name="clear_smtp_password"> Remove the saved password</label>{% endif %}
+    </div>
+    <label>From <input name="mail_from" value="{{ settings.get('mail_from') }}" placeholder="Social portal &lt;you@example.com&gt;"></label>
+    <label class="wide">Send to <input name="mail_to" value="{{ settings.get('mail_to') }}" placeholder="you@example.com (comma-separate several)"></label>
+    {% if settings.get('email_last_error') %}<p class="wide bad small">Last send failed {{ settings.get('email_last_error_at')|ago }}: {{ settings.get('email_last_error') }}</p>{% endif %}
+    <div class="row wide wrap">
+      <button type="submit" name="action" value="save">Save</button>
+      <button type="submit" name="action" value="test" class="secondary">Save and send a test email</button>
+    </div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ Notifications #}
+<section class="card" id="notifications">
+  <h2>Notifications</h2>
+  <form method="post" action="/settings/notifications" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="check"><input type="checkbox" name="notify_new_dm" {% if settings.get('notify_new_dm') %}checked{% endif %}> Email me when a new message arrives</label>
+    <label>What the email shows
+      <select name="notify_content">
+        {% for v, l in [('preview', 'Who wrote and the start of the message'), ('full', 'Who wrote and the whole message'), ('none', 'Only who wrote')] %}
+        <option value="{{ v }}" {% if settings.get('notify_content') == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Gather messages for
+      <select name="notify_delay">
+        {% for v, l in [(0, 'no wait - email each check'), (60, '1 minute'), (300, '5 minutes'), (900, '15 minutes'), (3600, '1 hour')] %}
+        <option value="{{ v }}" {% if settings.get('notify_delay') == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+      <small>A burst of messages becomes one email.</small>
+    </label>
+    <label>Remind me before the reply window closes
+      <select name="reminder_hours">
+        {% for v in [0, 1, 2, 4, 6, 8, 12] %}
+        <option value="{{ v }}" {% if settings.get('reminder_hours') == v %}selected{% endif %}>{% if v %}{{ v }} hour{{ 's' if v > 1 }} before{% else %}no reminders{% endif %}</option>
+        {% endfor %}
+      </select>
+      <small>Instagram only delivers replies sent within 24 hours of their last message.</small>
+    </label>
+    <label>Check for messages every
+      <select name="poll_interval">
+        {% for v in [60, 120, 300, 600, 900, 1800] %}
+        <option value="{{ v }}" {% if settings.get('poll_interval') == v %}selected{% endif %}>{{ v // 60 }} minute{{ 's' if v > 60 }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" name="notify_failures" {% if settings.get('notify_failures') %}checked{% endif %}> Email me when something breaks (a post fails, the token stops working, checks keep failing)</label>
+    <label class="check"><input type="checkbox" name="human_agent" {% if settings.get('human_agent') %}checked{% endif %}>
+      Use the human agent tag (replies up to 7 days later) <span class="muted small">- only works after Meta approves the Human Agent feature for your app</span></label>
+    <div class="row"><button type="submit">Save</button></div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ Digest #}
+<section class="card" id="digest">
+  <h2>Summary email</h2>
+  <p class="muted small">Messages received and waiting, posts published and coming up, followers, and anything that went wrong.
+    Now: {{ digest_schedule }}{% if next_digest %} · next {{ next_digest|dt }}{% endif %} · last sent {{ settings.get('digest_last_sent_at')|ago }}.</p>
+  <form method="post" action="/settings/digest" class="grid-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>How often
+      <select name="digest_frequency">
+        {% for v, l in frequencies.items() %}<option value="{{ v }}" {% if settings.get('digest_frequency') == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><span>Day of the week <span class="muted">(weekly / every two weeks)</span></span>
+      <select name="digest_weekday">
+        {% for d in weekdays %}<option value="{{ loop.index0 }}" {% if settings.get('digest_weekday') == loop.index0 %}selected{% endif %}>{{ d }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><span>Day of the month <span class="muted">(monthly)</span></span>
+      <input type="number" name="digest_monthday" min="1" max="28" value="{{ settings.get('digest_monthday') }}">
+    </label>
+    <label>Time
+      <select name="digest_hour">
+        {% for h in range(24) %}<option value="{{ h }}" {% if settings.get('digest_hour') == h %}selected{% endif %}>{{ '%02d:00'|format(h) }}</option>{% endfor %}
+      </select>
+    </label>
+    <div class="row wide wrap">
+      <button type="submit" name="action" value="save">Save</button>
+      <button type="submit" name="action" value="send_now" class="secondary">Send one now</button>
+    </div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ Storage #}
+<section class="card" id="storage">
+  <h2>Storage for publishing</h2>
+  <p class="muted small">When a post goes out, each file is uploaded to this bucket, Instagram downloads it from a link that
+    expires, and the portal deletes it again. Any S3-compatible service works; <code>docs/storage-setup.md</code> walks through
+    Cloudflare R2 (free for this use).</p>
+  <form method="post" action="/settings/storage" class="grid-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="wide">Endpoint <input name="s3_endpoint" value="{{ settings.get('s3_endpoint') }}" placeholder="https://&lt;account-id&gt;.r2.cloudflarestorage.com (empty for AWS S3)"></label>
+    <label>Bucket <input name="s3_bucket" value="{{ settings.get('s3_bucket') }}"></label>
+    <label>Region <input name="s3_region" value="{{ settings.get('s3_region') }}" placeholder="auto (R2) or e.g. eu-west-1"></label>
+    <label>Access key ID <input name="s3_access_key" value="{{ settings.get('s3_access_key') }}" autocomplete="off"></label>
+    <label>Secret access key
+      <input type="password" name="s3_secret_key" autocomplete="new-password" placeholder="{{ '(saved - leave empty to keep)' if settings.get('s3_secret_key') else '' }}">
+    </label>
+    <label>Folder in the bucket <input name="s3_prefix" value="{{ settings.get('s3_prefix') }}"></label>
+    <label>Link lifetime (seconds) <input type="number" name="s3_url_expiry" min="300" max="604800" value="{{ settings.get('s3_url_expiry') }}"></label>
+    <label class="wide"><span>Public address <span class="muted">(optional)</span></span>
+      <input name="s3_public_base_url" value="{{ settings.get('s3_public_base_url') }}" placeholder="leave empty to use expiring signed links">
+      <small>Only if the bucket is public (e.g. an R2 custom domain). Signed links are the default and keep the bucket private.</small>
+    </label>
+    <div class="row wide wrap">
+      <button type="submit" name="action" value="save">Save</button>
+      <button type="submit" name="action" value="test" class="secondary">Save and test</button>
+    </div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ General #}
+<section class="card" id="general">
+  <h2>General</h2>
+  <form method="post" action="/settings/general" class="grid-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Time zone
+      <select name="timezone">
+        <option value="UTC" {% if settings.get('timezone') == 'UTC' %}selected{% endif %}>UTC</option>
+        {% for z in zones %}<option value="{{ z }}" {% if settings.get('timezone') == z %}selected{% endif %}>{{ z }}</option>{% endfor %}
+      </select>
+    </label>
+    <label><span>Portal address <span class="muted">(for links in emails)</span></span>
+      <input name="portal_url" value="{{ settings.get('portal_url') }}" placeholder="https://10.0.0.50">
+    </label>
+    <label>Keep files of published posts for (days)
+      <input type="number" name="keep_files_days" min="0" max="3650" value="{{ settings.get('keep_files_days') }}">
+    </label>
+    <div class="row wide"><button type="submit">Save</button></div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ Password #}
+<section class="card" id="password">
+  <h2>Portal password</h2>
+  <form method="post" action="/settings/password" class="grid-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label>Current password <input type="password" name="current" required autocomplete="current-password"></label>
+    <label>New password <input type="password" name="new" required minlength="{{ min_length }}" autocomplete="new-password"></label>
+    <label>New password again <input type="password" name="confirm" required minlength="{{ min_length }}" autocomplete="new-password"></label>
+    <div class="row wide"><button type="submit">Change password</button></div>
+  </form>
+</section>
+{% endblock %}

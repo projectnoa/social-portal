@@ -1,0 +1,58 @@
+{% extends "_layout.html" %}
+{% block title %}Instagram summary{% endblock %}
+{% macro heading(text) %}<p style="margin:20px 0 8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#77778a;">{{ text }}</p>{% endmacro %}
+{% block body %}
+<p style="margin:0 0 4px;font-size:18px;font-weight:600;">Instagram summary</p>
+<p style="margin:0 0 8px;color:#77778a;font-size:13px;">{{ start|dt('%a %d %b %H:%M') }} - {{ end|dt('%a %d %b %H:%M') }}{% if manual %} · sent on request{% endif %}</p>
+
+{{ heading('Messages') }}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+  <td style="padding:10px;background:#f7f7fa;border-radius:10px;text-align:center;width:33%;"><div style="font-size:22px;font-weight:700;">{{ messages_in }}</div><div style="font-size:12px;color:#77778a;">received</div></td>
+  <td style="width:8px;"></td>
+  <td style="padding:10px;background:#f7f7fa;border-radius:10px;text-align:center;width:33%;"><div style="font-size:22px;font-weight:700;">{{ people }}</div><div style="font-size:12px;color:#77778a;">people{% if new_people %} ({{ new_people }} new){% endif %}</div></td>
+  <td style="width:8px;"></td>
+  <td style="padding:10px;background:#f7f7fa;border-radius:10px;text-align:center;width:33%;"><div style="font-size:22px;font-weight:700;">{{ replies }}</div><div style="font-size:12px;color:#77778a;">replies sent</div></td>
+</tr></table>
+{% if unanswered %}
+<p style="margin:12px 0 6px;font-weight:600;">Waiting for a reply</p>
+{% for u in unanswered %}
+<p style="margin:0 0 8px;">{% if u.url %}<a href="{{ u.url }}" style="color:#5b4bdb;">@{{ u.username }}</a>{% else %}@{{ u.username }}{% endif %}
+  <span style="color:#77778a;font-size:13px;">· since {{ u.since|dt }} · {% if u.open %}reply before {{ u.closes_at|dt }}{% else %}<span style="color:#b3261e;">window closed</span>{% endif %}</span><br>
+  <span style="color:#55556a;font-size:14px;">{{ u.snippet }}</span></p>
+{% endfor %}
+{% else %}
+<p style="margin:12px 0 0;color:#77778a;">Nothing waiting for a reply.</p>
+{% endif %}
+
+{{ heading('Posts') }}
+{% if published %}
+{% for p in published %}
+<p style="margin:0 0 6px;">{{ p.label }} #{{ p.id }} <span style="color:#77778a;font-size:13px;">· {{ p.published_at|dt }}</span>{% if p.permalink %} · <a href="{{ p.permalink }}" style="color:#5b4bdb;">view</a>{% endif %}</p>
+{% endfor %}
+{% else %}<p style="margin:0 0 6px;color:#77778a;">Nothing published.</p>{% endif %}
+{% if upcoming %}
+<p style="margin:12px 0 6px;font-weight:600;">Coming up</p>
+{% for p in upcoming %}
+<p style="margin:0 0 6px;">{% if p.url %}<a href="{{ p.url }}" style="color:#5b4bdb;">{{ p.label }} #{{ p.id }}</a>{% else %}{{ p.label }} #{{ p.id }}{% endif %} <span style="color:#77778a;font-size:13px;">· {{ p.scheduled_at|dt }}</span></p>
+{% endfor %}
+{% else %}<p style="margin:6px 0;color:#77778a;">Nothing scheduled for the next two weeks.</p>{% endif %}
+{% if failed %}
+<p style="margin:12px 0 6px;font-weight:600;color:#b3261e;">Failed - needs your attention</p>
+{% for p in failed %}
+<p style="margin:0 0 6px;">{% if p.url %}<a href="{{ p.url }}" style="color:#b3261e;">{{ p.label }} #{{ p.id }}</a>{% else %}{{ p.label }} #{{ p.id }}{% endif %} <span style="color:#55556a;font-size:13px;">{{ p.last_error }}</span></p>
+{% endfor %}
+{% endif %}
+
+{% if followers %}
+{{ heading('Account') }}
+<p style="margin:0;"><strong>{{ followers.now }}</strong> followers{% if followers.change is not none %} <span style="color:{{ '#1b7f3b' if followers.change >= 0 else '#b3261e' }};">({{ '%+d'|format(followers.change) }})</span>{% endif %}{% if followers.posts is not none %} · {{ followers.posts }} posts{% endif %}</p>
+{% endif %}
+
+{{ heading('Portal') }}
+<p style="margin:0 0 6px;font-size:14px;">Inbox last checked {{ dm_last_ok_at|ago }}{% if token_expires_at %} · token valid until {{ token_expires_at|dt('%d %b %Y') }}{% if token_status == 'invalid' %} <span style="color:#b3261e;font-weight:600;">- rejected, add a new one</span>{% endif %}{% endif %}</p>
+{% if error_count %}
+<p style="margin:0 0 6px;font-size:14px;color:#b3261e;">{{ error_count }} problem{{ 's' if error_count != 1 }} logged:</p>
+<ul style="margin:0 0 6px;padding-left:18px;font-size:13px;color:#55556a;">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+{% else %}<p style="margin:0;font-size:14px;color:#77778a;">No problems logged.</p>{% endif %}
+<p style="margin:16px 0 0;font-size:12px;color:#77778a;">{{ schedule }}.{% if settings_url %} <a href="{{ settings_url }}" style="color:#77778a;">Change it</a>.{% endif %}</p>
+{% endblock %}

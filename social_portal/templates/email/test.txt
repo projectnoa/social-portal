@@ -1,0 +1,6 @@
+This is a test from your social portal. Email works.
+
+New Instagram messages, reminders and the summary will arrive like this.
+{% if portal_url %}
+Portal: {{ portal_url }}
+{% endif %}

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}{{ KIND_LABELS[post.kind] }} #{{ post.id }} · Social portal{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1><a href="/posts" class="back" aria-label="Back to posts">&larr;</a> {{ KIND_LABELS[post.kind] }} #{{ post.id }}
+      <span class="status {{ post.status }}">{{ post.status }}</span></h1>
+  </div>
+  {% for e in errors %}<div class="flash error">{{ e }}</div>{% endfor %}
+
+  <dl class="facts">
+    {% if post.status == 'published' %}
+      <dt>Published</dt><dd>{{ post.published_at|dt }}{% if post.permalink %} · <a href="{{ post.permalink }}" target="_blank" rel="noopener">view on Instagram</a>{% endif %}</dd>
+    {% elif post.status in ('scheduled', 'publishing') %}
+      <dt>Scheduled</dt><dd>{{ post.scheduled_at|dt }} ({{ post.scheduled_at|until }}){% if post.status == 'publishing' %} · publishing now - reload in a minute{% endif %}</dd>
+    {% endif %}
+    {% if post.last_error %}<dt>Last error</dt><dd class="bad">{{ post.last_error }}</dd>{% endif %}
+    {% if post.attempts %}<dt>Attempts</dt><dd>{{ post.attempts }}</dd>{% endif %}
+    <dt>Created</dt><dd>{{ post.created_at|dt }}</dd>
+  </dl>
+
+  {% if post.files_deleted %}
+  <p class="muted">The local copies of the files were removed after publishing (see Settings &gt; General).</p>
+  {% endif %}
+
+  <form method="post" action="/posts/{{ post.id }}" class="stack" id="post-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <div class="media-grid">
+      {% for m in items %}
+      <figure>
+        {% if not post.files_deleted %}
+          {% if m.media_type == 'image' %}
+            <a href="/media/{{ m.id }}/file" target="_blank"><img src="/media/{{ m.id }}/thumb" alt="{{ m.alt_text }}"></a>
+          {% else %}
+            <video src="/media/{{ m.id }}/file" poster="/media/{{ m.id }}/thumb" controls preload="none"></video>
+          {% endif %}
+        {% endif %}
+        <figcaption class="small">
+          {{ m.original_name }} · {{ m.width }}x{{ m.height }} ({{ ratio_label(m.width, m.height) }})
+          {% if m.duration %} · {{ '%.1f'|format(m.duration) }} s{% endif %} · {{ m.size|filesize }}
+        </figcaption>
+        {% if editable and post.kind == 'carousel' %}
+          <label class="small">Position <input type="number" name="pos_{{ m.id }}" value="{{ m.position }}" min="1" max="10" class="tiny"></label>
+        {% endif %}
+        {% if m.media_type == 'image' and post.kind in ('image', 'carousel') %}
+          {% if editable %}
+            <label class="small">Alt text <input name="alt_{{ m.id }}" value="{{ m.alt_text }}" maxlength="1000"></label>
+          {% elif m.alt_text %}<p class="small muted">Alt text: {{ m.alt_text }}</p>{% endif %}
+        {% endif %}
+      </figure>
+      {% endfor %}
+      {% if cover %}
+      <figure>
+        {% if not post.files_deleted %}<img src="/media/{{ cover.id }}/thumb" alt="cover">{% endif %}
+        <figcaption class="small">Cover image · {{ cover.width }}x{{ cover.height }}</figcaption>
+      </figure>
+      {% endif %}
+    </div>
+
+    {% if post.kind != 'story' %}
+    <label>Caption
+      <textarea name="caption" rows="6" maxlength="2200" data-caption-counter="caption-count" {% if not editable %}readonly{% endif %}>{{ post.caption }}</textarea>
+      <small id="caption-count" class="muted"></small>
+    </label>
+    <label>Collaborators
+      <input name="collaborators" value="{{ '@' + options.get('collaborators', [])|join(', @') if options.get('collaborators') else '' }}" {% if not editable %}readonly{% endif %} placeholder="@friend, @brand">
+    </label>
+    {% endif %}
+    {% if post.kind == 'reel' %}
+    <label class="check"><input type="checkbox" name="share_to_feed" {% if options.get('share_to_feed', True) %}checked{% endif %} {% if not editable %}disabled{% endif %}> Also show it in the profile grid</label>
+    {% endif %}
+    <label class="check"><input type="checkbox" name="ai_label" {% if options.get('ai_label') %}checked{% endif %} {% if not editable %}disabled{% endif %}> Label as AI-generated</label>
+
+    {% if editable %}
+    <fieldset class="when">
+      <legend>When</legend>
+      <label class="check"><input type="radio" name="when" value="schedule" {% if post.status != 'draft' %}checked{% endif %}> Schedule for
+        <input type="datetime-local" name="scheduled_local" value="{{ scheduled_local }}" aria-label="Date and time">
+        <span class="muted small">({{ settings.get('timezone') }})</span></label>
+      <label class="check"><input type="radio" name="when" value="draft" {% if post.status == 'draft' %}checked{% endif %}> Keep as draft</label>
+    </fieldset>
+    {% if not storage_ready %}<div class="flash warn">Set up the <a href="/settings#storage">storage bucket</a> before scheduling.</div>{% endif %}
+    <div class="row wrap">
+      <button type="submit" name="action" value="save">Save</button>
+      {% if post.status == 'failed' %}
+        <button type="submit" name="action" value="retry" class="secondary">Try again now</button>
+      {% else %}
+        <button type="submit" name="action" value="publish_now" class="secondary" data-confirm="Publish this post to Instagram now?">Publish now</button>
+      {% endif %}
+      {% if post.status == 'scheduled' %}<button type="submit" name="action" value="to_draft" class="secondary">Unschedule</button>{% endif %}
+    </div>
+    {% endif %}
+  </form>
+
+  {% if post.status != 'publishing' %}
+  <form method="post" action="/posts/{{ post.id }}" class="danger-zone">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <button type="submit" name="action" value="delete" class="danger small"
+      data-confirm="{% if post.status == 'published' %}Remove it from the portal? It stays on Instagram - the API can't delete posts.{% else %}Delete this post and its files?{% endif %}">Delete</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Inbox · Social portal{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Inbox</h1>
+    <form method="post" action="/inbox/check">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button type="submit" class="secondary small">Check now</button>
+    </form>
+  </div>
+  <p class="muted small">Checked every {{ settings.get('poll_interval') // 60 }} min · last {{ settings.get('dm_last_ok_at')|ago }}.
+    You can reply up to 24 hours after someone's last message{% if settings.get('human_agent') %} (7 days with the human agent tag){% endif %}.</p>
+  {% if rows %}
+  <ul class="inbox">
+    {% for r in rows %}
+    <li class="{% if r.conv.unread %}unread{% endif %}">
+      <a href="/inbox/{{ r.conv.id }}">
+        <span class="who">@{{ r.conv.peer_username or 'unknown' }}{% if r.conv.unread %} <span class="badge">{{ r.conv.unread }}</span>{% endif %}</span>
+        <span class="snippet">{{ r.conv.last_snippet }}</span>
+        <span class="when">{{ r.conv.last_message_at|ago }}</span>
+        {% if r.needs_reply %}
+        <span class="state {% if not r.window.open %}closed{% endif %}">
+          {% if r.window.open %}reply {{ r.window.closes_at|until }}{% else %}window closed{% endif %}
+        </span>
+        {% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif settings.get('ig_token') %}
+  <p class="muted">No conversations yet. The first check imports your recent conversations.</p>
+  {% else %}
+  <p class="muted"><a href="/settings#instagram">Connect Instagram</a> to see your messages here.</p>
+  {% endif %}
+</section>
+{% endblock %}

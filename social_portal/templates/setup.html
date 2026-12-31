@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Set up · Social portal{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Welcome</h1>
+  <p>Choose the password for this portal. It's the only way into your Instagram messages and posts
+     from now on, so make it a good one and keep it in your password manager.</p>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="timezone" value="" data-browser-timezone>
+    <label>Setup code
+      <input name="code" required autocomplete="one-time-code" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX">
+      <small>Printed at the end of the install. Lost it? On the Proxmox host run
+        <code>pct exec &lt;id&gt; -- social-portal setup-code</code></small>
+    </label>
+    <label>Password
+      <input type="password" name="password" required minlength="{{ min_length }}" autocomplete="new-password">
+      <small>At least {{ min_length }} characters.</small>
+    </label>
+    <label>Password again
+      <input type="password" name="confirm" required minlength="{{ min_length }}" autocomplete="new-password">
+    </label>
+    <button type="submit">Set password</button>
+  </form>
+</section>
+{% endblock %}

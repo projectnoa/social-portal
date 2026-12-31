@@ -1,0 +1,8 @@
+@{{ username_from }} messaged you {{ last_at|ago }} and hasn't had a reply.
+Instagram stops delivering replies at {{ closes_at|dt }} ({{ closes_at|until }}).
+{% if text %}
+
+  "{{ text }}"
+{% endif %}
+
+{{ ('Reply: ' ~ url) if url else 'Open the portal on your home network to reply.' }}

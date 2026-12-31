@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Posts · Social portal{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Posts</h1>
+    <a href="/posts/new" class="button">New post</a>
+  </div>
+  <nav class="tabs">
+    {% for key, spec in tabs.items() %}
+    <a href="/posts?tab={{ key }}" {% if tab == key %}class="on"{% endif %}>{{ spec[0] }}{% if tab_counts[key] %} <span class="count">{{ tab_counts[key] }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
+  {% if rows %}
+  <ul class="posts">
+    {% for p in rows %}
+    {% set t = thumbs.get(p.id) %}
+    <li>
+      <a href="/posts/{{ p.id }}">
+        {% if t %}<img src="/media/{{ t.id }}/thumb" alt="" loading="lazy" class="thumb">{% else %}<span class="thumb empty"></span>{% endif %}
+        <span class="body">
+          <strong>{{ KIND_LABELS[p.kind] }} #{{ p.id }}</strong>
+          <span class="muted">{{ (p.caption or ('(story)' if p.kind == 'story' else '(no caption)'))[:140] }}</span>
+        </span>
+        <span class="when">
+          {% if p.status == 'published' %}{{ p.published_at|dt }}
+          {% elif p.status in ('scheduled', 'publishing') %}{{ p.scheduled_at|dt }}
+          {% else %}edited {{ p.updated_at|ago }}{% endif %}
+          <span class="status {{ p.status }}">{{ p.status }}</span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">Nothing here.</p>
+  {% endif %}
+</section>
+{% endblock %}

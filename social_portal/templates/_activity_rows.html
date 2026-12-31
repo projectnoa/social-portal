@@ -1,0 +1,14 @@
+{% set rows = events if events is defined else rows %}
+{% if rows %}
+<table class="activity">
+  <tbody>
+  {% for e in rows %}
+  <tr class="{{ e.level }}">
+    <td class="when" title="{{ e.at|dt('%Y-%m-%d %H:%M:%S') }}">{{ e.at|dt('%d %b %H:%M') }}</td>
+    <td class="kind"><span class="tag">{{ e.kind }}</span></td>
+    <td>{% if e.link %}<a href="{{ e.link }}" {% if e.link.startswith('http') %}target="_blank" rel="noopener"{% endif %}>{{ e.message }}</a>{% else %}{{ e.message }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="muted">Nothing yet.</p>{% endif %}

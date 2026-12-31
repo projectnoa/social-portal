@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sign in · Social portal{% endblock %}
+{% block main_class %}narrow{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Social portal</h1>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>Password
+      <input type="password" name="password" required autofocus autocomplete="current-password">
+    </label>
+    <button type="submit">Sign in</button>
+  </form>
+  <p class="muted small">Forgot it? On the Proxmox host: <code>pct exec &lt;id&gt; -- social-portal reset-password</code></p>
+</section>
+{% endblock %}

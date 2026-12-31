@@ -1,0 +1,54 @@
+Instagram summary: {{ start|dt('%a %d %b %H:%M') }} - {{ end|dt('%a %d %b %H:%M') }}{{ ' (sent on request)' if manual else '' }}
+
+MESSAGES
+  {{ messages_in }} received from {{ people }} {{ 'person' if people == 1 else 'people' }}{{ ' (%d new)'|format(new_people) if new_people else '' }}, {{ replies }} {{ 'reply' if replies == 1 else 'replies' }} sent
+{% if unanswered %}
+  Waiting for a reply:
+{% for u in unanswered %}
+  - @{{ u.username }}, since {{ u.since|dt }}: {{ ('reply before ' ~ u.closes_at|dt) if u.open else 'window closed' }}
+{% endfor %}
+{% else %}
+  Nothing waiting for a reply.
+{% endif %}
+
+POSTS
+{% if published %}
+  Published:
+{% for p in published %}
+  - {{ p.label }} #{{ p.id }}, {{ p.published_at|dt }}{{ (': ' ~ p.permalink) if p.permalink else '' }}
+{% endfor %}
+{% else %}
+  Nothing published.
+{% endif %}
+{% if upcoming %}
+  Coming up:
+{% for p in upcoming %}
+  - {{ p.label }} #{{ p.id }}, {{ p.scheduled_at|dt }}
+{% endfor %}
+{% else %}
+  Nothing scheduled for the next two weeks.
+{% endif %}
+{% if failed %}
+  Failed - needs your attention:
+{% for p in failed %}
+  - {{ p.label }} #{{ p.id }}: {{ p.last_error }}
+{% endfor %}
+{% endif %}
+{% if followers %}
+
+ACCOUNT
+  {{ followers.now }} followers{{ (' (%+d)'|format(followers.change)) if followers.change is not none else '' }}{{ (', %d posts'|format(followers.posts)) if followers.posts is not none else '' }}
+{% endif %}
+
+PORTAL
+  Inbox last checked {{ dm_last_ok_at|ago }}{{ ('; Instagram token valid until ' ~ token_expires_at|dt('%d %b %Y')) if token_expires_at else '' }}{{ ' - REJECTED, add a new one' if token_status == 'invalid' else '' }}
+{% if error_count %}
+  {{ error_count }} {{ 'problem' if error_count == 1 else 'problems' }} logged:
+{% for e in errors %}
+  - {{ e }}
+{% endfor %}
+{% else %}
+  No problems logged.
+{% endif %}
+
+{{ schedule }}.{{ (' Change it: ' ~ settings_url) if settings_url else '' }}

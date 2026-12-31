@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Activity · Social portal{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Activity</h1>
+    <form method="get" action="/activity" class="inline">
+      <select name="level" data-autosubmit aria-label="Level">
+        <option value="">All levels</option>
+        {% for l in ['info', 'warn', 'error'] %}<option value="{{ l }}" {% if level == l %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+      <select name="kind" data-autosubmit aria-label="Kind">
+        <option value="">Everything</option>
+        {% for k in kinds %}<option value="{{ k }}" {% if kind == k %}selected{% endif %}>{{ k }}</option>{% endfor %}
+      </select>
+      <noscript><button type="submit" class="small">Filter</button></noscript>
+    </form>
+  </div>
+  {% include "_activity_rows.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}New post · Social portal{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>New post</h1>
+  {% if not connected %}<div class="flash warn">Instagram isn't connected yet - you can prepare drafts, but nothing will publish until you <a href="/settings#instagram">add the token</a>.</div>{% endif %}
+  {% if not storage_ready %}<div class="flash warn">No storage bucket yet - Instagram downloads posts from it, so you can only save drafts until you <a href="/settings#storage">set it up</a>.</div>{% endif %}
+  {% for e in errors %}<div class="flash error">{{ e }}</div>{% endfor %}
+
+  <form method="post" action="/posts/new" enctype="multipart/form-data" class="stack" data-post-form>
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+
+    <fieldset class="kinds">
+      <legend>Type</legend>
+      {% for k, label, hint in [
+        ('image', 'Photo', 'One image, 4:5 portrait to 1.91:1 landscape'),
+        ('carousel', 'Carousel', '2-10 images or videos (videos up to 60 s)'),
+        ('reel', 'Reel', 'One vertical video, 3 s to 15 min, H.264 + AAC'),
+        ('story', 'Story', 'One image or video (up to 60 s), 9:16')] %}
+      <label class="choice">
+        <input type="radio" name="kind" value="{{ k }}" {% if form.kind == k %}checked{% endif %}>
+        <span><strong>{{ label }}</strong><small>{{ hint }}</small></span>
+      </label>
+      {% endfor %}
+    </fieldset>
+
+    <label>Files
+      <input type="file" name="files" multiple required accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime" data-file-input>
+      <small>Upload them already edited. Images become JPEG (sRGB, up to 1440 px wide); videos are checked but not re-encoded.
+        For a carousel, select the files in the order they should appear.</small>
+    </label>
+    <div class="file-list" data-file-list></div>
+    <noscript><label>Alt text (for screen readers; one line per image, in order)<input name="alt_text"></label></noscript>
+
+    <div data-kinds="reel" class="stack">
+      <label><span>Cover image <span class="muted">(optional)</span></span>
+        <input type="file" name="cover" accept="image/jpeg,image/png,image/webp,image/heic">
+        <small>Shown in the Reels tab, 9:16. Without one, Instagram uses a frame from the video.</small>
+      </label>
+      <label><span>Cover frame <span class="muted">(optional, if no cover image)</span></span>
+        <input type="number" name="thumb_offset" step="0.1" min="0" value="{{ form.thumb_offset }}" placeholder="seconds into the video">
+      </label>
+      <label class="check"><input type="checkbox" name="share_to_feed" {% if form.share_to_feed %}checked{% endif %}> Also show it in the profile grid</label>
+    </div>
+
+    <div data-kinds="image carousel reel" class="stack">
+      <label>Caption
+        <textarea name="caption" rows="6" maxlength="2200" data-caption-counter="caption-count">{{ form.caption }}</textarea>
+        <small id="caption-count" class="muted">Up to 2,200 characters, 30 hashtags and 20 @mentions.</small>
+      </label>
+      <label><span>Collaborators <span class="muted">(optional)</span></span>
+        <input name="collaborators" value="{{ form.collaborators }}" placeholder="@friend, @brand">
+        <small>Up to 3 usernames. They get an invite in Instagram to appear as co-authors.</small>
+      </label>
+    </div>
+
+    <label class="check"><input type="checkbox" name="ai_label" {% if form.ai_label %}checked{% endif %}>
+      Label as AI-generated <span class="muted">(Meta asks for this on realistic AI images, video or audio)</span></label>
+
+    <fieldset class="when">
+      <legend>When</legend>
+      <label class="check"><input type="radio" name="when" value="schedule" {% if form.when == 'schedule' %}checked{% endif %}> Schedule for
+        <input type="datetime-local" name="scheduled_local" value="{{ form.scheduled_local }}" aria-label="Date and time">
+        <span class="muted small">({{ settings.get('timezone') }})</span></label>
+      <label class="check"><input type="radio" name="when" value="now" {% if form.when == 'now' %}checked{% endif %}> Post now</label>
+      <label class="check"><input type="radio" name="when" value="draft" {% if form.when == 'draft' %}checked{% endif %}> Save as draft</label>
+    </fieldset>
+
+    <div class="row">
+      <a href="/posts" class="button secondary">Cancel</a>
+      <button type="submit" data-busy-label="Uploading and checking...">Save</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

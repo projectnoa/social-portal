@@ -1,0 +1,7 @@
+{% extends "_layout.html" %}
+{% block title %}Test email{% endblock %}
+{% block body %}
+<p style="margin:0 0 12px;font-size:18px;font-weight:600;">Email works</p>
+<p style="margin:0 0 12px;">This is a test from your social portal. New Instagram messages, reminders and the summary will arrive like this.</p>
+{% if portal_url %}<p><a href="{{ portal_url }}" style="color:#5b4bdb;">{{ portal_url }}</a></p>{% endif %}
+{% endblock %}

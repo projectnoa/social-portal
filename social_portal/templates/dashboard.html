@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block content %}
+{% if checklist %}
+<section class="card notice">
+  <h2>Finish setting up</h2>
+  <ul class="checklist">
+    {% for item in checklist %}<li><a href="{{ item.href }}">{{ item.label }}</a></li>{% endfor %}
+  </ul>
+  <p class="muted small">Step-by-step guides are in the <code>docs/</code> folder of the project.</p>
+</section>
+{% endif %}
+
+<div class="grid">
+  <section class="card stat">
+    <h2>Instagram</h2>
+    {% if settings.get('ig_token') %}
+      {% if settings.get('ig_token_status') == 'invalid' %}
+        <p class="big bad">Token rejected</p>
+        <p class="small">{{ settings.get('ig_token_error') }}</p>
+        <p><a href="/settings#instagram">Add a new token</a></p>
+      {% else %}
+        <p class="big">@{{ settings.get('ig_username') }}</p>
+        <p class="small muted">{{ settings.get('ig_account_type')|lower|replace('_', ' ') or 'professional' }} account</p>
+        {% if token_days is not none %}
+        <p class="small {% if token_days < 10 %}bad{% endif %}">Token renews automatically · valid {{ token_days }} more days</p>
+        {% endif %}
+      {% endif %}
+    {% else %}
+      <p class="big muted">Not connected</p>
+      <p><a href="/settings#instagram">Connect</a></p>
+    {% endif %}
+  </section>
+
+  <section class="card stat">
+    <h2>Messages</h2>
+    <p class="big">{{ unread_total }} <span class="unit">unread</span></p>
+    <p class="small">{{ waiting|length }} waiting for a reply</p>
+    <p class="small muted">Last checked {{ settings.get('dm_last_ok_at')|ago }}
+      {% if settings.get('dm_last_error') %}<br><span class="bad">Check failing: {{ settings.get('dm_last_error') }}</span>{% endif %}</p>
+  </section>
+
+  <section class="card stat">
+    <h2>Posts</h2>
+    <p class="big">{{ counts.get('scheduled', 0) + counts.get('publishing', 0) }} <span class="unit">scheduled</span></p>
+    <p class="small">{{ published_week }} published in the last 7 days · {{ counts.get('draft', 0) }} drafts</p>
+    {% if counts.get('failed') %}<p class="small bad"><a href="/posts?tab=failed">{{ counts.get('failed') }} failed</a></p>{% endif %}
+  </section>
+
+  <section class="card stat">
+    <h2>Emails</h2>
+    {% if portal.email_configured() %}
+      <p class="big">On</p>
+      <p class="small">Summary: {{ digest_schedule }}{% if next_digest %} · next {{ next_digest|dt }}{% endif %}</p>
+      {% if settings.get('email_last_error') %}<p class="small bad">Last send failed: {{ settings.get('email_last_error') }}</p>{% endif %}
+    {% else %}
+      <p class="big muted">Not set up</p>
+      <p><a href="/settings#email">Set up email</a></p>
+    {% endif %}
+  </section>
+</div>
+
+<div class="columns">
+  <section class="card">
+    <div class="card-head">
+      <h2>Waiting for a reply</h2>
+      <form method="post" action="/inbox/check">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button type="submit" class="secondary small">Check now</button>
+      </form>
+    </div>
+    {% if waiting %}
+    <ul class="list">
+      {% for w in waiting %}
+      <li>
+        <a href="/inbox/{{ w.conv.id }}"><strong>@{{ w.conv.peer_username or 'unknown' }}</strong></a>
+        <span class="muted">{{ w.conv.last_snippet }}</span>
+        <span class="small {% if not w.window.open %}bad{% endif %}">
+          {% if w.window.open %}reply {{ w.window.closes_at|until }}{% else %}window closed{% endif %}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">Nothing waiting.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Coming up</h2><a href="/posts/new" class="button small">New post</a></div>
+    {% if upcoming %}
+    <ul class="list">
+      {% for p in upcoming %}
+      <li>
+        <a href="/posts/{{ p.id }}"><strong>{{ KIND_LABELS[p.kind] }} #{{ p.id }}</strong></a>
+        <span class="muted">{{ (p.caption or '')[:80] }}</span>
+        <span class="small">{% if p.status == 'publishing' %}publishing now{% else %}{{ p.scheduled_at|dt }}{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">Nothing scheduled.</p>{% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>Recent activity</h2><a href="/activity" class="small">All activity</a></div>
+  {% include "_activity_rows.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% for g in groups %}
+@{{ g.username }}
+{% for m in g.messages %}
+  {{ m.at|dt('%a %H:%M') }}  {{ m.text or ('(open the portal to read it)' if mode == 'none' and not m.extra else '') }}{{ (' ' if m.text else '') ~ m.extra if m.extra else '' }}
+{% endfor %}
+{% if g.closes_at %}
+  Reply before {{ g.closes_at|dt }}.
+{% endif %}
+{% if g.url %}
+  Open: {{ g.url }}
+{% endif %}
+
+{% endfor %}
+{% if not portal_url %}
+Open the portal on your home network to reply.
+{% endif %}
