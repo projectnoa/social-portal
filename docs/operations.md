@@ -63,12 +63,14 @@ Another port: `PORTAL_PORT=8443 bash social-portal-lxc.sh --reprovision <id>`.
 
 | Symptom | What to do |
 |---|---|
-| "Instagram rejected the access token" | Generate a new token (docs/meta-setup.md, step 4) and paste it in Settings > Instagram. |
-| Inbox stays empty, or checks fail with a permission error | Check "Allow access to messages" (meta-setup.md, step 2) and that the app has `instagram_business_manage_messages`. |
+| "Instagram rejected the access token" | Generate a new token (docs/meta-setup.md, step 6) and paste it in Settings > Instagram. |
+| Inbox stays empty, or checks fail with a permission error | Check "Allow access to messages" (meta-setup.md, step 1) and that the configuration has `instagram_manage_messages` (older apps: `instagram_business_manage_messages`). |
 | Someone's message is missing | The API skips message requests untouched for 30 days and group chats, and shows only the 20 newest messages of a conversation. |
 | A post fails with a download/fetch error | Run Settings > Storage > Save and test. Make sure the link lifetime is at least 600 s and the lifecycle rule isn't shorter than 1 day. |
 | A reel fails or stays "processing" | Export a smaller H.264/AAC MP4 (1080x1920, under 100 MB) and try again. |
 | Emails don't arrive | Settings > Email > send a test; the error shows there. Usually the app password, or the port/security pair (465 = SSL, 587 = STARTTLS). Check spam. |
+| An email reply wasn't sent | Activity shows why. Common: it came from an address not in "Send to" (reply from the address the portal emails), or it couldn't be verified (see email-setup.md, Answering by email). |
+| Email replies aren't picked up at all | Settings > Answer by email > Save and test the mailbox. Gmail: the same app password works for IMAP. |
 | Times look wrong | Settings > General > Time zone. |
 | The portal doesn't load | `pct exec <id> -- systemctl status social-portal`; has the container's IP changed? |
 

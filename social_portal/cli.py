@@ -65,7 +65,9 @@ def cmd_status(_args) -> int:
     print(f"  instagram        : {'@' + s.get('ig_username') if s.get('ig_token') else 'not connected'}"
           f" {s.get('ig_token_status') or ''}")
     if s.get("ig_token"):
-        print(f"  token expires    : {fmt(s.get('ig_token_expires_at'), tz)}")
+        kind = "Unified login" if s.get("ig_api") == "facebook" else "Instagram login"
+        expires = fmt(s.get("ig_token_expires_at"), tz) if s.get("ig_token_expires_at") else "doesn't expire"
+        print(f"  token            : {kind}, expires: {expires}")
     print(f"  last inbox check : {ago(s.get('dm_last_ok_at'))}"
           + (f" (failing: {s.get('dm_last_error')})" if s.get("dm_last_error") else ""))
     print(f"  email            : {'configured' if portal.email_configured() else 'not set up'}"

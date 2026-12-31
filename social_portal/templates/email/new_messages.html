@@ -1,6 +1,8 @@
 {% extends "_layout.html" %}
 {% block title %}New Instagram messages{% endblock %}
 {% block body %}
+{% set who = groups[0].username if groups|length == 1 else '' %}
+{% include "_reply_top.html" %}
 <p style="margin:0 0 16px;font-size:18px;font-weight:600;">{{ count }} new message{{ 's' if count != 1 }}</p>
 {% for g in groups %}
 <div style="margin:0 0 20px;padding:14px 16px;background:#f7f7fa;border-radius:10px;">
@@ -15,4 +17,5 @@
 </div>
 {% endfor %}
 {% if not portal_url %}<p style="color:#77778a;font-size:13px;">Open the portal on your home network to reply.</p>{% endif %}
+{% if token %}<p style="margin:12px 0 0;font-size:11px;color:#9a9aae;">ref: dm.{{ token }}</p>{% endif %}
 {% endblock %}

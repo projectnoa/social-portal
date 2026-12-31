@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from . import activity, digest, dm, posts
+from . import activity, digest, dm, posts, replies
 from .core import NotConnected, Portal
 from .instagram import GraphError
 from .timeutil import fmt, now
@@ -61,6 +61,10 @@ async def notify_job(portal: Portal) -> None:
     await dm.send_reminders(portal)
 
 
+async def replies_job(portal: Portal) -> None:
+    await replies.check_mailbox(portal)
+
+
 async def publish_job(portal: Portal) -> None:
     await posts.run_due(portal)
 
@@ -74,6 +78,8 @@ async def refresh_token_if_due(portal: Portal, force: bool = False) -> bool:
     s = portal.settings
     if not s.get("ig_token") or s.get("ig_token_status") == "invalid":
         return False
+    if s.get("ig_api") == "facebook":
+        return False  # Unified login system-user tokens are renewed in the App Dashboard, if they expire at all
     t = now()
     last = max(s.get("ig_token_saved_at"), s.get("ig_token_refreshed_at"))
     expires = s.get("ig_token_expires_at")
@@ -135,6 +141,7 @@ class Workers:
         self.tasks = [
             asyncio.create_task(self._loop("dm", lambda: p.settings.get("poll_interval"), dm_job, delay=5)),
             asyncio.create_task(self._loop("notify", lambda: 15, notify_job, delay=10)),
+            asyncio.create_task(self._loop("replies", lambda: p.settings.get("poll_interval"), replies_job, delay=12)),
             asyncio.create_task(self._loop("publish", lambda: 20, publish_job, delay=8, startup=posts.recover)),
             asyncio.create_task(self._loop("digest", lambda: 60, digest_job, delay=30)),
             asyncio.create_task(self._loop("cleanup", lambda: 3600, maintenance_job, delay=60)),

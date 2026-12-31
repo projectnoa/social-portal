@@ -21,7 +21,9 @@
       {% else %}
         <p class="big">@{{ settings.get('ig_username') }}</p>
         <p class="small muted">{{ settings.get('ig_account_type')|lower|replace('_', ' ') or 'professional' }} account</p>
-        {% if token_days is not none %}
+        {% if settings.get('ig_api') == 'facebook' %}
+        <p class="small">Unified login token{% if token_days is not none %} · valid {{ token_days }} more days{% else %} · doesn't expire{% endif %}</p>
+        {% elif token_days is not none %}
         <p class="small {% if token_days < 10 %}bad{% endif %}">Token renews automatically · valid {{ token_days }} more days</p>
         {% endif %}
       {% endif %}
@@ -71,12 +73,18 @@
     {% if waiting %}
     <ul class="list">
       {% for w in waiting %}
-      <li>
-        <a href="/inbox/{{ w.conv.id }}"><strong>@{{ w.conv.peer_username or 'unknown' }}</strong></a>
-        <span class="muted">{{ w.conv.last_snippet }}</span>
-        <span class="small {% if not w.window.open %}bad{% endif %}">
-          {% if w.window.open %}reply {{ w.window.closes_at|until }}{% else %}window closed{% endif %}
-        </span>
+      <li class="with-action">
+        <div>
+          <a href="/inbox/{{ w.conv.id }}"><strong>@{{ w.conv.peer_username or 'unknown' }}</strong></a>
+          <span class="muted">{{ w.conv.last_snippet }}</span>
+          <span class="small {% if not w.window.open %}bad{% endif %}">
+            {% if w.window.open %}reply {{ w.window.closes_at|until }}{% else %}window closed{% endif %}
+          </span>
+        </div>
+        <form method="post" action="/inbox/{{ w.conv.id }}/seen">
+          <input type="hidden" name="csrf" value="{{ csrf_token }}">
+          <button type="submit" class="secondary small" title="No reply needed - hide it until they write again">Seen</button>
+        </form>
       </li>
       {% endfor %}
     </ul>

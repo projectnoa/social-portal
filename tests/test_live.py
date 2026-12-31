@@ -22,4 +22,4 @@ def test_background_jobs_run_inside_the_app(portal, graph, smtp):
             time.sleep(0.2)
         assert client.get("/healthz").json()["ok"]
     assert portal.db.scalar("SELECT text FROM messages WHERE id = 'm_9'") == "Hello from the live test"
-    assert smtp.sent and smtp.sent[0]["subject"] == "New Instagram message from @carol"
+    assert smtp.sent and smtp.sent[0]["subject"] == "Instagram DM from @carol"

@@ -10,6 +10,7 @@ import json
 import logging
 import re
 
+from . import threads
 from .instagram import GraphError, InstagramClient
 from .mailer import MailError
 from .timeutil import now, parse_graph_time
@@ -29,9 +30,40 @@ class ReplyError(Exception):
 
 
 # --- reply window ----------------------------------------------------------------------
-def needs_reply(conv) -> bool:
+def _dismissed_for(conv):
+    return conv["dismissed_for"] if "dismissed_for" in conv.keys() else None
+
+
+def awaiting_reply(conv) -> bool:
+    """Their last message is newer than your last reply (whether or not it was marked as seen)."""
     last_in, last_out = conv["last_inbound_at"], conv["last_outbound_at"]
     return bool(last_in) and (not last_out or last_out < last_in)
+
+
+def is_dismissed(conv) -> bool:
+    """Marked as seen, and they haven't written since."""
+    return awaiting_reply(conv) and _dismissed_for(conv) == conv["last_inbound_at"]
+
+
+def needs_reply(conv) -> bool:
+    """Shown as waiting for a reply: unanswered and not marked as seen."""
+    return awaiting_reply(conv) and not is_dismissed(conv)
+
+
+def dismiss(portal, conversation_id: str, via: str = "portal") -> None:
+    """Mark as seen: hidden from 'waiting for a reply' until they send a new message."""
+    db = portal.db
+    conv = db.one("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
+    if conv is None or not conv["last_inbound_at"]:
+        return
+    db.execute("UPDATE conversations SET dismissed_for = last_inbound_at, unread = 0 WHERE id = ?",
+               (conversation_id,))
+    portal.record("dm", f"Marked @{conv['peer_username'] or 'someone'} as seen"
+                        + (" by email" if via == "email" else ""), link=f"/inbox/{conversation_id}")
+
+
+def undismiss(portal, conversation_id: str) -> None:
+    portal.db.execute("UPDATE conversations SET dismissed_for = NULL WHERE id = ?", (conversation_id,))
 
 
 def reply_window(conv, human_agent: bool, at: int | None = None) -> dict:
@@ -248,13 +280,13 @@ async def _sync_conversation(portal, client: InstagramClient, conv_id: str, upda
 
 def _matches_portal_reply(db, conv_id: str, text: str, created: int) -> bool:
     row = db.one(
-        "SELECT id FROM messages WHERE conversation_id = ? AND source = 'portal' AND direction = 'out' "
+        "SELECT id FROM messages WHERE conversation_id = ? AND source IN ('portal', 'email') AND direction = 'out' "
         "AND text = ? AND ABS(created_at - ?) < 900", (conv_id, text, created))
     return row is not None
 
 
 # --- replying -----------------------------------------------------------------------------
-async def send_reply(portal, conversation_id: str, text: str) -> int:
+async def send_reply(portal, conversation_id: str, text: str, via: str = "portal") -> int:
     db, settings = portal.db, portal.settings
     conv = db.one("SELECT * FROM conversations WHERE id = ?", (conversation_id,))
     if conv is None:
@@ -286,14 +318,14 @@ async def send_reply(portal, conversation_id: str, text: str) -> int:
             db.execute(
                 "INSERT OR IGNORE INTO messages (id, conversation_id, direction, sender_id, sender_username, "
                 "text, attachments, created_at, detected_at, notified, source) "
-                "VALUES (?, ?, 'out', ?, ?, ?, '[]', ?, ?, 1, 'portal')",
+                "VALUES (?, ?, 'out', ?, ?, ?, '[]', ?, ?, 1, ?)",
                 (message_id or f"portal-{t}-{sent}", conversation_id, settings.get("ig_user_id"),
-                 settings.get("ig_username"), part, t, t),
+                 settings.get("ig_username"), part, t, t, "email" if via == "email" else "portal"),
             )
             db.execute("UPDATE conversations SET last_outbound_at = ?, last_message_at = ?, last_snippet = ?, "
                        "unread = 0 WHERE id = ?", (t, t, "You: " + snippet(part, []), conversation_id))
         sent += 1
-    portal.record("dm", f"Replied to @{conv['peer_username']}"
+    portal.record("dm", f"Replied to @{conv['peer_username']}" + (" by email" if via == "email" else "")
                         + (f" in {sent} parts" if sent > 1 else ""), link=f"/inbox/{conversation_id}")
     return sent
 
@@ -331,28 +363,29 @@ async def send_new_message_emails(portal) -> int:
         conv = db.one("SELECT * FROM conversations WHERE id = ?", (m["conversation_id"],))
         group = groups.setdefault(m["conversation_id"], {
             "username": (conv["peer_username"] if conv else None) or m["sender_username"] or "someone",
-            "messages": [], "url": portal.link(f"/inbox/{m['conversation_id']}"),
+            "messages": [], "ids": [], "url": portal.link(f"/inbox/{m['conversation_id']}"),
             "closes_at": reply_window(conv, human_agent)["closes_at"] if conv else None,
         })
         attachments = json.loads(m["attachments"] or "[]")
+        group["ids"].append(m["id"])
         group["messages"].append({
             "at": m["created_at"], "text": _preview(m["text"], mode),
             "extra": snippet("", attachments) if attachments else "",
         })
-    count = len(waiting)
-    people = list(groups.values())
-    if len(people) == 1:
-        subject = f"New Instagram message from @{people[0]['username']}" if count == 1 else \
-            f"{count} new Instagram messages from @{people[0]['username']}"
-    else:
-        subject = f"{count} new Instagram messages from {len(people)} people"
-    try:
-        await portal.send_email(subject, "new_messages", groups=people, count=count, mode=mode)
-    except MailError:
-        return 0
-    ids = [m["id"] for m in waiting]
-    db.execute(f"UPDATE messages SET notified = 1 WHERE id IN ({','.join('?' * len(ids))})", ids)
-    return count
+    emailed = 0
+    for conversation_id, group in groups.items():
+        # one email per conversation, with a fixed subject so mail apps keep it in one thread
+        try:
+            await portal.send_email(f"Instagram DM from @{group['username']}", "new_messages",
+                                    headers=threads.thread_headers(portal, conversation_id),
+                                    groups=[group], count=len(group["messages"]), mode=mode,
+                                    **threads.email_context(portal, conversation_id))
+        except MailError:
+            break
+        db.execute(f"UPDATE messages SET notified = 1 WHERE id IN ({','.join('?' * len(group['ids']))})",
+                   group["ids"])
+        emailed += len(group["ids"])
+    return emailed
 
 
 async def send_reminders(portal) -> int:
@@ -366,6 +399,7 @@ async def send_reminders(portal) -> int:
     sent = 0
     rows = db.query("SELECT * FROM conversations WHERE last_inbound_at IS NOT NULL AND "
                     "(last_outbound_at IS NULL OR last_outbound_at < last_inbound_at) AND "
+                    "(dismissed_for IS NULL OR dismissed_for != last_inbound_at) AND "
                     "(reminder_sent_for IS NULL OR reminder_sent_for != last_inbound_at)")
     for conv in rows:
         window = reply_window(conv, human_agent, t)
@@ -378,8 +412,10 @@ async def send_reminders(portal) -> int:
         try:
             await portal.send_email(
                 f"Reply to @{who} before {portal.format_time(window['closes_at'], '%H:%M')}", "reminder",
+                headers=threads.thread_headers(portal, conv["id"]),
                 username_from=who, text=text, closes_at=window["closes_at"],
-                url=portal.link(f"/inbox/{conv['id']}"), last_at=conv["last_inbound_at"])
+                url=portal.link(f"/inbox/{conv['id']}"), last_at=conv["last_inbound_at"],
+                **threads.email_context(portal, conv["id"]))
         except MailError:
             break
         db.execute("UPDATE conversations SET reminder_sent_for = ? WHERE id = ?",

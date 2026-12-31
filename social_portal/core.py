@@ -10,13 +10,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import activity, mailer
+from . import __version__, activity, mailer
 from .config import Config
 from .db import Database
-from .instagram import GraphError, InstagramClient
+from .instagram import GraphError, InstagramClient, api_mode_for
 from .security import SecretBox, load_or_create_key, new_setup_code
 from .settings import Settings
-from .storage import S3Settings, S3Storage
+from .storage import S3Settings, S3Storage, detect_aws_region, needs_region_lookup
 from .timeutil import ago, fmt, now, until, zone
 
 log = logging.getLogger("social_portal")
@@ -101,11 +101,12 @@ class Portal:
         token = self.settings.get("ig_token")
         if not token:
             raise NotConnected("Instagram isn't connected yet - add the access token in Settings")
-        key = (token, self.settings.get("graph_version"), self.settings.get("ig_user_id"))
+        key = (token, self.settings.get("graph_version"), self.settings.get("ig_user_id"),
+               self.settings.get("ig_api"))
         if key != self._ig_key:
             old = self._ig
-            self._ig = InstagramClient(token, key[1], ig_id=key[2] or "me", transport=self.ig_transport,
-                                       min_interval=self.ig_min_interval)
+            self._ig = InstagramClient(token, key[1], ig_id=key[2] or "me", mode=key[3],
+                                       transport=self.ig_transport, min_interval=self.ig_min_interval)
             self._ig_key = key
             if old is not None:
                 try:
@@ -120,11 +121,22 @@ class Portal:
             self._ig = None
             self._ig_key = None
 
-    async def connect_instagram(self, token: str) -> dict:
-        """Check a newly pasted token and store it with the account details."""
-        probe = InstagramClient(token, self.settings.get("graph_version"), transport=self.ig_transport,
-                                min_interval=0)
+    async def connect_instagram(self, token: str, account_id: str = "") -> dict:
+        """Check a newly pasted token and store it with the account details.
+
+        Instagram Login tokens identify the account themselves. A Unified Login token can cover
+        several accounts; the one to use is found through the token, or given as account_id."""
+        mode = api_mode_for(token)
+        account_id = "".join(ch for ch in account_id if ch.isdigit())
+        probe = InstagramClient(token, self.settings.get("graph_version"), ig_id=account_id or "me", mode=mode,
+                                transport=self.ig_transport, min_interval=0)
         try:
+            if mode == "facebook" and not account_id:
+                accounts = await probe.assigned_accounts()
+                if len(accounts) > 1:
+                    names = ", ".join(f"@{a.get('username') or '?'} ({a['id']})" for a in accounts)
+                    raise ValueError(f"this token covers several Instagram accounts: {names} - "
+                                     "enter the ID of the one to use in 'Instagram account ID'")
             info = await probe.me()
         finally:
             await probe.aclose()
@@ -133,15 +145,18 @@ class Portal:
         previous_user = self.settings.get("ig_user_id")
         t = now()
         self.settings.update({
-            "ig_token": token, "ig_user_id": user_id, "ig_username": info.get("username", ""),
+            "ig_token": token, "ig_api": mode, "ig_user_id": user_id, "ig_username": info.get("username", ""),
             "ig_name": info.get("name", ""), "ig_account_type": account_type,
             "ig_token_saved_at": t, "ig_token_refreshed_at": 0,
-            # tokens made in the App Dashboard last 60 days; the exact date is known after the first refresh
-            "ig_token_expires_at": t + 60 * 86400, "ig_token_status": "ok", "ig_token_error": "",
+            # Instagram Login tokens from the App Dashboard last 60 days (exact after the first renewal);
+            # Unified Login system-user tokens normally never expire (0 = no known expiry)
+            "ig_token_expires_at": t + 60 * 86400 if mode == "instagram" else 0,
+            "ig_token_status": "ok", "ig_token_error": "",
         })
         if previous_user and previous_user != user_id:
             self.settings.set("dm_initial_sync_done", False)
-        self.record("instagram", f"Connected to @{info.get('username')} ({account_type or 'professional account'})")
+        kind = "Unified login token" if mode == "facebook" else "Instagram login token"
+        self.record("instagram", f"Connected to @{info.get('username')} ({kind})")
         self.kick("dm")
         return info
 
@@ -156,13 +171,19 @@ class Portal:
             "scheduled posts won't publish.\n\n"
             f"Instagram said: {err}\n\n"
             "To fix it: generate a new token for your account in the Meta App Dashboard "
-            "(Instagram > API setup with Instagram login > Generate access tokens) and paste it in "
-            "Settings > Instagram. That needs your Instagram password.",
+            "(Use cases > Instagram > Customize > API setup with Unified login - or 'with Instagram login' "
+            "on older apps - > Generate token) and paste it in Settings > Instagram. "
+            "That needs your Instagram or Facebook login.",
             link="/settings#instagram", cooldown_hours=24)
 
     # --- storage --------------------------------------------------------------------------
     def storage(self) -> S3Storage:
-        return S3Storage(S3Settings.from_settings(self.settings), client=self.s3_client)
+        cfg = S3Settings.from_settings(self.settings)
+        if cfg.configured and needs_region_lookup(cfg.endpoint, cfg.region) and self.s3_client is None:
+            cfg.region = detect_aws_region(cfg.bucket)
+            self.settings.set("s3_region", cfg.region)  # remember it
+            self.record("storage", f"Bucket '{cfg.bucket}' is in AWS region {cfg.region}")
+        return S3Storage(cfg, client=self.s3_client)
 
     def storage_configured(self) -> bool:
         return S3Settings.from_settings(self.settings).configured
@@ -179,11 +200,15 @@ class Portal:
         html = self.mail_env.get_template(f"{template}.html").render(**base)
         return text, html
 
-    async def send_email(self, subject: str, template: str, **context: Any) -> None:
+    async def send_email(self, subject: str, template: str, headers: dict[str, str] | None = None,
+                         **context: Any) -> None:
         cfg = mailer.SmtpSettings.from_settings(self.settings)
         text, html = self.render_email(template, **context)
+        # marks the mail as automatic: out-of-office replies stay quiet, and the reply reader
+        # never mistakes the portal's own mail for an answer
+        all_headers = {"Auto-Submitted": "auto-generated", "X-Social-Portal": __version__, **(headers or {})}
         try:
-            await asyncio.to_thread(self.smtp_send, cfg, subject, text, html)
+            await asyncio.to_thread(self.smtp_send, cfg, subject, text, html, headers=all_headers)
         except mailer.MailError as exc:
             self.settings.update({"email_last_error": str(exc), "email_last_error_at": now()})
             self.record("email", f"Couldn't send \"{subject}\": {exc}", "error", "/settings#email")

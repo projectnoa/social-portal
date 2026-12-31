@@ -36,9 +36,19 @@ DEFAULTS: dict[str, Any] = {
     "smtp_password": "",
     "mail_from": "",
     "mail_to": "",
+    # answering by email: the portal reads replies from a mailbox over IMAP
+    "replies_enabled": False,
+    "imap_host": "",               # empty = guessed from the SMTP server (smtp.gmail.com -> imap.gmail.com)
+    "imap_port": 993,
+    "imap_security": "ssl",        # ssl | starttls
+    "imap_user": "",               # empty = the SMTP username
+    "imap_password": "",           # empty = the SMTP password
+    "imap_folder": "INBOX",
+    "reply_require_auth": True,    # only act on replies the receiving server verified (DMARC/DKIM)
+    "reply_confirm": True,         # email a confirmation after a reply was sent (failures are always emailed)
     # S3-compatible storage for the temporary public links Meta downloads media from
     "s3_endpoint": "",
-    "s3_region": "auto",
+    "s3_region": "",               # empty: "auto" for R2, looked up automatically for AWS
     "s3_bucket": "",
     "s3_access_key": "",
     "s3_secret_key": "",
@@ -47,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
     "s3_url_expiry": 3600,
     # Instagram connection
     "ig_token": "",
+    "ig_api": "instagram",         # instagram = Instagram Login token; facebook = Unified Login token
     "ig_user_id": "",
     "ig_username": "",
     "ig_name": "",
@@ -68,15 +79,22 @@ DEFAULTS: dict[str, Any] = {
     "email_last_error": "",
     "email_last_error_at": 0,
     "email_last_ok_at": 0,
+    "imap_uidvalidity": 0,
+    "imap_last_uid": 0,
+    "imap_last_ok_at": 0,
+    "imap_last_error": "",
+    "imap_failing_since": 0,
     "alerts_sent": {},
 }
 
-SECRET_KEYS = frozenset({"ig_token", "smtp_password", "s3_secret_key"})
+SECRET_KEYS = frozenset({"ig_token", "smtp_password", "s3_secret_key", "imap_password"})
 
 CHOICES: dict[str, tuple[str, ...]] = {
     "notify_content": ("full", "preview", "none"),
     "digest_frequency": ("off", "daily", "weekly", "biweekly", "monthly"),
     "smtp_security": ("starttls", "ssl", "none"),
+    "ig_api": ("instagram", "facebook"),
+    "imap_security": ("ssl", "starttls"),
 }
 
 LIMITS: dict[str, tuple[int, int]] = {
@@ -88,6 +106,7 @@ LIMITS: dict[str, tuple[int, int]] = {
     "digest_hour": (0, 23),
     "keep_files_days": (0, 3650),
     "smtp_port": (1, 65535),
+    "imap_port": (1, 65535),
     "s3_url_expiry": (300, 7 * 24 * 3600),
 }
 
@@ -100,6 +119,8 @@ LABELS: dict[str, str] = {
     "digest_hour": "The hour",
     "keep_files_days": "Days to keep files",
     "smtp_port": "The SMTP port",
+    "imap_port": "The IMAP port",
+    "imap_security": "IMAP security",
     "s3_url_expiry": "The link lifetime (seconds)",
     "notify_content": "What the email shows",
     "digest_frequency": "How often",

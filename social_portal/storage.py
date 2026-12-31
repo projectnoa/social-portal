@@ -17,6 +17,27 @@ class StorageError(Exception):
     pass
 
 
+def detect_aws_region(bucket: str, timeout: float = 10) -> str:
+    """Ask AWS where a bucket lives. S3 answers with an x-amz-bucket-region header even
+    without credentials (status 200, 301 or 403); a missing bucket gives 404."""
+    try:
+        response = httpx.head(f"https://s3.amazonaws.com/{bucket}", timeout=timeout)
+    except httpx.HTTPError as exc:
+        raise StorageError(f"couldn't reach AWS to look up the bucket's region: {exc}") from exc
+    region = response.headers.get("x-amz-bucket-region", "")
+    if region:
+        return region
+    if response.status_code == 404:
+        raise StorageError(f"AWS says there is no bucket called '{bucket}' - check the name")
+    raise StorageError(f"couldn't find out which AWS region bucket '{bucket}' is in (HTTP {response.status_code}) - "
+                       "enter it under Region, e.g. us-east-1")
+
+
+def needs_region_lookup(endpoint: str, region: str) -> bool:
+    """AWS (no endpoint) with no real region; "auto" only means something to Cloudflare R2."""
+    return not endpoint and region.strip().lower() in ("", "auto")
+
+
 @dataclass
 class S3Settings:
     endpoint: str
@@ -31,7 +52,7 @@ class S3Settings:
     @classmethod
     def from_settings(cls, s: Settings) -> S3Settings:
         return cls(
-            endpoint=s.get("s3_endpoint"), region=s.get("s3_region") or "auto", bucket=s.get("s3_bucket"),
+            endpoint=s.get("s3_endpoint"), region=s.get("s3_region"), bucket=s.get("s3_bucket"),
             access_key=s.get("s3_access_key"), secret_key=s.get("s3_secret_key"),
             prefix=s.get("s3_prefix"), public_base_url=s.get("s3_public_base_url"),
             url_expiry=s.get("s3_url_expiry"),
@@ -57,7 +78,7 @@ class S3Storage:
         return boto3.client(
             "s3",
             endpoint_url=cfg.endpoint or None,
-            region_name=cfg.region or "auto",
+            region_name=cfg.region or ("auto" if cfg.endpoint else "us-east-1"),
             aws_access_key_id=cfg.access_key,
             aws_secret_access_key=cfg.secret_key,
             config=Config(signature_version="s3v4", retries={"max_attempts": 3, "mode": "standard"},

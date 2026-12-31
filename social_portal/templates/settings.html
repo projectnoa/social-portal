@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Settings</h1>
 <nav class="tabs jump">
-  <a href="#instagram">Instagram</a><a href="#email">Email</a><a href="#notifications">Notifications</a>
+  <a href="#instagram">Instagram</a><a href="#email">Email</a><a href="#replies">Answer by email</a><a href="#notifications">Notifications</a>
   <a href="#digest">Summary</a><a href="#storage">Storage</a><a href="#general">General</a><a href="#password">Password</a>
 </nav>
 
@@ -11,26 +11,37 @@
 <section class="card" id="instagram">
   <h2>Instagram</h2>
   {% if settings.get('ig_token') %}
+  {% set unified = settings.get('ig_api') == 'facebook' %}
   <dl class="facts">
-    <dt>Account</dt><dd>@{{ settings.get('ig_username') }} {% if settings.get('ig_name') %}({{ settings.get('ig_name') }}){% endif %} · {{ settings.get('ig_account_type')|lower|replace('_', ' ') }}</dd>
-    <dt>Token</dt><dd>{% if settings.get('ig_token_status') == 'invalid' %}<span class="bad">rejected: {{ settings.get('ig_token_error') }}</span>{% else %}working{% endif %}</dd>
+    <dt>Account</dt><dd>@{{ settings.get('ig_username') }} {% if settings.get('ig_name') %}({{ settings.get('ig_name') }}){% endif %}{% if settings.get('ig_account_type') %} · {{ settings.get('ig_account_type')|lower|replace('_', ' ') }}{% endif %} · ID {{ settings.get('ig_user_id') }}</dd>
+    <dt>Token</dt><dd>{% if settings.get('ig_token_status') == 'invalid' %}<span class="bad">rejected: {{ settings.get('ig_token_error') }}</span>{% else %}working{% endif %}
+      · {{ 'Unified login (system user)' if unified else 'Instagram login' }}</dd>
+    {% if unified %}
+    <dt>Valid until</dt><dd>{% if settings.get('ig_token_expires_at') %}{{ settings.get('ig_token_expires_at')|dt('%a %d %b %Y, %H:%M') }}{% else %}doesn't expire (if the configuration was left at "Never"){% endif %}</dd>
+    {% else %}
     <dt>Valid until</dt><dd>{{ settings.get('ig_token_expires_at')|dt('%a %d %b %Y, %H:%M') }}{% if not settings.get('ig_token_refreshed_at') %} (estimated - exact after the first renewal){% endif %}</dd>
     <dt>Renewed</dt><dd>{{ settings.get('ig_token_refreshed_at')|ago }} · the portal renews it every week</dd>
+    {% endif %}
   </dl>
   {% endif %}
   <form method="post" action="/settings/instagram" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <label>{% if settings.get('ig_token') %}Replace the access token{% else %}Access token{% endif %}
-      <textarea name="ig_token" rows="3" autocomplete="off" spellcheck="false" placeholder="IGAA..."></textarea>
-      <small>From the Meta App Dashboard: Instagram &gt; API setup with Instagram login &gt; Generate access tokens.
-        See <code>docs/meta-setup.md</code>. It's stored encrypted.</small>
+      <textarea name="ig_token" rows="3" autocomplete="off" spellcheck="false" placeholder="EAA… (or IGAA… from an older app)"></textarea>
+      <small>From the Meta App Dashboard: Use cases &gt; Instagram &gt; Customize &gt; API setup with Unified login &gt;
+        Generate token (older apps: API setup with Instagram login). Both kinds work. See <code>docs/meta-setup.md</code>.
+        It's stored encrypted.</small>
+    </label>
+    <label><span>Instagram account ID <span class="muted">(optional)</span></span>
+      <input name="ig_account_id" inputmode="numeric" autocomplete="off" placeholder="only if the portal asks for it">
+      <small>A Unified login token can cover several accounts; the portal uses the only one, or asks you to pick.</small>
     </label>
     <div class="row wrap">
       <button type="submit" name="action" value="save">Save and check</button>
       {% if settings.get('ig_token') %}
       <button type="submit" name="action" value="check" class="secondary" formnovalidate>Check connection</button>
-      <button type="submit" name="action" value="refresh" class="secondary" formnovalidate>Renew token now</button>
-      <button type="submit" name="action" value="disconnect" class="danger" formnovalidate data-confirm="Remove the token from the portal? You'll need your Instagram password to make a new one.">Disconnect</button>
+      {% if settings.get('ig_api') != 'facebook' %}<button type="submit" name="action" value="refresh" class="secondary" formnovalidate>Renew token now</button>{% endif %}
+      <button type="submit" name="action" value="disconnect" class="danger" formnovalidate data-confirm="Remove the token from the portal? You'll need your Instagram or Facebook login to make a new one.">Disconnect</button>
       {% endif %}
     </div>
   </form>
@@ -65,6 +76,52 @@
     <div class="row wide wrap">
       <button type="submit" name="action" value="save">Save</button>
       <button type="submit" name="action" value="test" class="secondary">Save and send a test email</button>
+    </div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ Replies by email #}
+<section class="card" id="replies">
+  <h2>Answer by email</h2>
+  <p class="muted small">Reply to a new-message email from anywhere and the portal sends your text to Instagram. It reads
+    replies from its own mailbox (IMAP) - an outgoing connection, like sending mail, so nothing on your network is opened.
+    Reply <code>#seen</code> to mark a conversation as seen instead.</p>
+  {% if settings.get('replies_enabled') %}
+  <dl class="facts">
+    <dt>Replies go to</dt><dd>{{ reply_to or '-' }}</dd>
+    <dt>Mailbox</dt><dd>{{ imap.user or '-' }} on {{ imap.host or '(no IMAP server)' }}, folder {{ imap.folder }}</dd>
+    <dt>Last checked</dt><dd>{{ settings.get('imap_last_ok_at')|ago }}{% if settings.get('imap_last_error') %} · <span class="bad">{{ settings.get('imap_last_error') }}</span>{% endif %}</dd>
+    <dt>Accepted from</dt><dd>{{ settings.get('mail_to') or '-' }} (the "Send to" addresses above){% if settings.get('reply_require_auth') %}, verified by the mail server{% endif %}</dd>
+  </dl>
+  {% endif %}
+  <form method="post" action="/settings/replies" class="grid-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="check wide"><input type="checkbox" name="replies_enabled" {% if settings.get('replies_enabled') %}checked{% endif %}>
+      Send my replies to the portal's emails to Instagram</label>
+    <label>IMAP server
+      <input name="imap_host" value="{{ settings.get('imap_host') }}" placeholder="{{ imap_guess or 'imap.example.com' }}">
+      <small>{% if imap_guess %}Empty = {{ imap_guess }} (matches your SMTP server).{% else %}Sending-only services like Brevo have no mailbox - use your mail provider's IMAP server.{% endif %}</small>
+    </label>
+    <label>Port <input type="number" name="imap_port" value="{{ settings.get('imap_port') }}" min="1" max="65535"></label>
+    <label>Security
+      <select name="imap_security">
+        {% for v, l in [('ssl', 'SSL/TLS (usually port 993)'), ('starttls', 'STARTTLS (usually port 143)')] %}
+        <option value="{{ v }}" {% if settings.get('imap_security') == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Username <input name="imap_user" value="{{ settings.get('imap_user') }}" placeholder="empty = same as SMTP" autocomplete="off"></label>
+    <label>Password
+      <input type="password" name="imap_password" autocomplete="new-password" placeholder="{{ '(saved - leave empty to keep)' if settings.get('imap_password') else 'empty = same as SMTP' }}">
+    </label>
+    <label>Folder <input name="imap_folder" value="{{ settings.get('imap_folder') }}"></label>
+    <label class="check wide"><input type="checkbox" name="reply_require_auth" {% if settings.get('reply_require_auth') %}checked{% endif %}>
+      Only accept verified replies <span class="muted small">- the mail server must confirm (DMARC/DKIM) they really come from your address. Keep this on.</span></label>
+    <label class="check wide"><input type="checkbox" name="reply_confirm" {% if settings.get('reply_confirm') %}checked{% endif %}>
+      Email me a confirmation when a reply was sent <span class="muted small">(problems are always emailed)</span></label>
+    <div class="row wide wrap">
+      <button type="submit" name="action" value="save">Save</button>
+      <button type="submit" name="action" value="test" class="secondary">Save and test the mailbox</button>
     </div>
   </form>
 </section>
@@ -154,7 +211,8 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <label class="wide">Endpoint <input name="s3_endpoint" value="{{ settings.get('s3_endpoint') }}" placeholder="https://&lt;account-id&gt;.r2.cloudflarestorage.com (empty for AWS S3)"></label>
     <label>Bucket <input name="s3_bucket" value="{{ settings.get('s3_bucket') }}"></label>
-    <label>Region <input name="s3_region" value="{{ settings.get('s3_region') }}" placeholder="auto (R2) or e.g. eu-west-1"></label>
+    <label>Region <input name="s3_region" value="{{ settings.get('s3_region') }}" placeholder="leave empty to detect (AWS) / auto (R2)">
+      <small>AWS: the bucket's region, e.g. us-east-1 - found automatically if empty. R2: auto.</small></label>
     <label>Access key ID <input name="s3_access_key" value="{{ settings.get('s3_access_key') }}" autocomplete="off"></label>
     <label>Secret access key
       <input type="password" name="s3_secret_key" autocomplete="new-password" placeholder="{{ '(saved - leave empty to keep)' if settings.get('s3_secret_key') else '' }}">

@@ -4,8 +4,9 @@ A small self-hosted portal for running an Instagram account **without the Instag
 It lives on your home network (a Proxmox container) and does three things:
 
 - **Messages** – checks your Instagram inbox every couple of minutes, **emails you** when
-  someone writes (so you hear about it anywhere), and lets you **reply from the portal**.
-  It reminds you before Instagram's 24-hour reply window closes.
+  someone writes (so you hear about it anywhere), and lets you **reply from the portal** – or
+  from anywhere by **replying to the email**. It reminds you before Instagram's 24-hour reply
+  window closes, and you can **mark conversations as seen** when they need no answer.
 - **Posts** – upload photos, carousels, reels and stories that are already edited, add the
   caption and details, and **schedule** them. The portal publishes them on time.
 - **Summary email** – daily, weekly, every two weeks or monthly: messages received and
@@ -24,15 +25,16 @@ added later.
 ## How it works
 
 ```
-                    your home network                          the internet
- ┌──────────────────────────────────────────────┐
- │  browser ──► social-portal container (LXC)    │──► graph.instagram.com  (inbox checks, replies,
- │              · web portal  · background jobs   │                          publishing)
- │              · SQLite      · media checks      │──► your SMTP server      (emails to you)
- └──────────────────────────────────────────────┘──► S3/R2 bucket         (temporary copies of
-                                                       ▲                    media while posting)
-                                    Instagram downloads│each file from a link
-                                    that expires, then the portal deletes it
+                    your home network                         the internet
+ ┌────────────────────────────────────────────┐
+ │ browser ──► social-portal container (LXC)  │──► graph.facebook.com     (inbox checks, replies,
+ │             · web portal · background jobs │    or graph.instagram.com   publishing)
+ │             · SQLite     · media checks    │──► your mail account      (emails to you, and
+ │                                            │                            your replies via IMAP)
+ └────────────────────────────────────────────┘──► S3/R2 bucket           (temporary copies of
+                                                    ▲                       media while posting)
+                                 Instagram downloads│each file from a link
+                                 that expires, then the portal deletes it
 ```
 
 Everything goes **out** from your network; nothing on the internet connects in. The one
@@ -45,7 +47,7 @@ Instagram a link that expires after an hour, and deletes the file once the post 
 | | |
 |---|---|
 | Instagram | A **Business or Creator** account (free switch in the app; these accounts are public) |
-| Meta | A developer account and an app with "Instagram API setup with Instagram login" – no App Review needed for your own account. [docs/meta-setup.md](docs/meta-setup.md) |
+| Meta | A free business portfolio with your Instagram account in it, and a developer app with "API setup with Unified login" (new apps) or "with Instagram login" (older apps) – no App Review needed for your own account. [docs/meta-setup.md](docs/meta-setup.md) |
 | Email | Any account with SMTP (Fastmail, Proton, iCloud, Gmail…). [docs/email-setup.md](docs/email-setup.md) |
 | Storage | An S3-compatible bucket; Cloudflare R2's free tier is plenty. [docs/storage-setup.md](docs/storage-setup.md) |
 | Proxmox | Any host; the container uses 1 core, 1 GB RAM, 16 GB disk |
@@ -91,10 +93,10 @@ away once everything works. Before you do:
 
 What still needs the password (keep it sealed, not destroyed):
 
-- **A new token.** The portal renews the token every week, so it never expires while the
-  portal runs. If the container is off for more than 60 days, or Instagram revokes the token
-  (a password change, a security check), the portal emails you and you'll need to log in to
-  the Meta App Dashboard once to generate a new one.
+- **A new token.** The Unified login token (new apps) doesn't expire; an Instagram login token
+  (older apps) is renewed by the portal every week. Either way, if Meta revokes it (a password
+  change, a security check, the app removed from your portfolio) the portal emails you and
+  you'll need to log in to the Meta App Dashboard once to generate a new one.
 - **Anything the API can't do** (below), and account problems Instagram only shows in its app
   (security checkpoints, restrictions, appeals).
 
@@ -114,7 +116,12 @@ The portal can only do what Meta's API allows:
 ## Using it
 
 - **Inbox:** conversations needing a reply show the time left. Long replies are split into
-  1000-byte messages automatically. "Check now" checks immediately.
+  1000-byte messages automatically. "Check now" checks immediately. **Seen** (on the dashboard or
+  in a conversation) hides a conversation from "waiting for a reply" until that person writes
+  again.
+- **Answer by email:** reply to a new-message email and the portal sends your text to Instagram,
+  or reply `#seen`. It reads the replies from its own mailbox over IMAP, so nothing on your
+  network is opened. See [docs/email-setup.md](docs/email-setup.md#answering-by-email).
 - **New post:** pick the type, upload the files (in order for a carousel), write the caption,
   optional alt text, collaborators (up to 3), the AI-generated label, then schedule, post now
   or save a draft. Images are turned upright, converted to sRGB JPEG and scaled to 1440 px;

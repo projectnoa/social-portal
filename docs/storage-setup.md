@@ -40,9 +40,26 @@ minutes).
 
 ## Other services
 
-- **AWS S3:** leave Endpoint empty and set Region (e.g. `eu-west-1`). Create an IAM user
-  whose policy allows `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on
-  `arn:aws:s3:::<bucket>/social-portal-tmp/*`, and add the same 1-day lifecycle rule.
+- **AWS S3:** leave Endpoint empty. Region can stay empty: the portal looks it up (or type it,
+  e.g. `us-east-1`; the S3 bucket list shows it). The IAM user needs this policy - in the AWS
+  console: **IAM > Users > (your user) > Permissions > Add permissions > Create inline policy >
+  JSON**, paste it with your bucket name, then **Next** and **Create policy**:
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Sid": "SocialPortalTemporaryFiles",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::YOUR-BUCKET/social-portal-tmp/*"
+    }]
+  }
+  ```
+
+  Keep "Block all public access" on - signed links still work. Add the safety net under the
+  bucket's **Management > Create lifecycle rule**: prefix `social-portal-tmp/`, expire current
+  versions after 1 day.
 - **Backblaze B2:** Endpoint `https://s3.<region>.backblazeb2.com` (shown on the bucket),
   an application key limited to the bucket, Region as in the endpoint.
 - **Public bucket instead of signed links:** only if you already serve a bucket publicly
