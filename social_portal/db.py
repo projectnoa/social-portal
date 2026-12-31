@@ -103,6 +103,21 @@ MIGRATIONS: list[str] = [
         media_count INTEGER
     );
     """,
+    # 2: "mark as seen" and answering by email
+    """
+    ALTER TABLE conversations ADD COLUMN dismissed_for INTEGER;  -- last_inbound_at when marked as seen
+    ALTER TABLE conversations ADD COLUMN reply_token TEXT;       -- secret that ties emails to the conversation
+    CREATE UNIQUE INDEX conversations_by_reply_token ON conversations(reply_token) WHERE reply_token IS NOT NULL;
+
+    CREATE TABLE email_replies (
+        message_id      TEXT PRIMARY KEY,
+        received_at     INTEGER NOT NULL,
+        sender          TEXT,
+        conversation_id TEXT,
+        status          TEXT NOT NULL,   -- sent | failed | rejected | dismissed
+        detail          TEXT
+    );
+    """,
 ]
 
 

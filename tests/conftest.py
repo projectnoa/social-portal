@@ -175,12 +175,13 @@ class FakeSMTP:
         self.sent: list[dict] = []
         self.fail = False
 
-    def __call__(self, cfg, subject, text, html=None, timeout=30):
+    def __call__(self, cfg, subject, text, html=None, timeout=30, headers=None):
         from social_portal.mailer import MailError
 
         if self.fail:
             raise MailError("SMTPAuthenticationError: bad password")
-        self.sent.append({"to": cfg.mail_to, "subject": subject, "text": text, "html": html})
+        self.sent.append({"to": cfg.mail_to, "subject": subject, "text": text, "html": html,
+                          "headers": dict(headers or {})})
 
 
 @pytest.fixture

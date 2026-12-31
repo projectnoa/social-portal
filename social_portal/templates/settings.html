@@ -3,7 +3,7 @@
 {% block content %}
 <h1>Settings</h1>
 <nav class="tabs jump">
-  <a href="#instagram">Instagram</a><a href="#email">Email</a><a href="#notifications">Notifications</a>
+  <a href="#instagram">Instagram</a><a href="#email">Email</a><a href="#replies">Answer by email</a><a href="#notifications">Notifications</a>
   <a href="#digest">Summary</a><a href="#storage">Storage</a><a href="#general">General</a><a href="#password">Password</a>
 </nav>
 
@@ -76,6 +76,52 @@
     <div class="row wide wrap">
       <button type="submit" name="action" value="save">Save</button>
       <button type="submit" name="action" value="test" class="secondary">Save and send a test email</button>
+    </div>
+  </form>
+</section>
+
+{# ------------------------------------------------------------------ Replies by email #}
+<section class="card" id="replies">
+  <h2>Answer by email</h2>
+  <p class="muted small">Reply to a new-message email from anywhere and the portal sends your text to Instagram. It reads
+    replies from its own mailbox (IMAP) - an outgoing connection, like sending mail, so nothing on your network is opened.
+    Reply <code>#seen</code> to mark a conversation as seen instead.</p>
+  {% if settings.get('replies_enabled') %}
+  <dl class="facts">
+    <dt>Replies go to</dt><dd>{{ reply_to or '-' }}</dd>
+    <dt>Mailbox</dt><dd>{{ imap.user or '-' }} on {{ imap.host or '(no IMAP server)' }}, folder {{ imap.folder }}</dd>
+    <dt>Last checked</dt><dd>{{ settings.get('imap_last_ok_at')|ago }}{% if settings.get('imap_last_error') %} · <span class="bad">{{ settings.get('imap_last_error') }}</span>{% endif %}</dd>
+    <dt>Accepted from</dt><dd>{{ settings.get('mail_to') or '-' }} (the "Send to" addresses above){% if settings.get('reply_require_auth') %}, verified by the mail server{% endif %}</dd>
+  </dl>
+  {% endif %}
+  <form method="post" action="/settings/replies" class="grid-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label class="check wide"><input type="checkbox" name="replies_enabled" {% if settings.get('replies_enabled') %}checked{% endif %}>
+      Send my replies to the portal's emails to Instagram</label>
+    <label>IMAP server
+      <input name="imap_host" value="{{ settings.get('imap_host') }}" placeholder="{{ imap_guess or 'imap.example.com' }}">
+      <small>{% if imap_guess %}Empty = {{ imap_guess }} (matches your SMTP server).{% else %}Sending-only services like Brevo have no mailbox - use your mail provider's IMAP server.{% endif %}</small>
+    </label>
+    <label>Port <input type="number" name="imap_port" value="{{ settings.get('imap_port') }}" min="1" max="65535"></label>
+    <label>Security
+      <select name="imap_security">
+        {% for v, l in [('ssl', 'SSL/TLS (usually port 993)'), ('starttls', 'STARTTLS (usually port 143)')] %}
+        <option value="{{ v }}" {% if settings.get('imap_security') == v %}selected{% endif %}>{{ l }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Username <input name="imap_user" value="{{ settings.get('imap_user') }}" placeholder="empty = same as SMTP" autocomplete="off"></label>
+    <label>Password
+      <input type="password" name="imap_password" autocomplete="new-password" placeholder="{{ '(saved - leave empty to keep)' if settings.get('imap_password') else 'empty = same as SMTP' }}">
+    </label>
+    <label>Folder <input name="imap_folder" value="{{ settings.get('imap_folder') }}"></label>
+    <label class="check wide"><input type="checkbox" name="reply_require_auth" {% if settings.get('reply_require_auth') %}checked{% endif %}>
+      Only accept verified replies <span class="muted small">- the mail server must confirm (DMARC/DKIM) they really come from your address. Keep this on.</span></label>
+    <label class="check wide"><input type="checkbox" name="reply_confirm" {% if settings.get('reply_confirm') %}checked{% endif %}>
+      Email me a confirmation when a reply was sent <span class="muted small">(problems are always emailed)</span></label>
+    <div class="row wide wrap">
+      <button type="submit" name="action" value="save">Save</button>
+      <button type="submit" name="action" value="test" class="secondary">Save and test the mailbox</button>
     </div>
   </form>
 </section>
@@ -165,7 +211,8 @@
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <label class="wide">Endpoint <input name="s3_endpoint" value="{{ settings.get('s3_endpoint') }}" placeholder="https://&lt;account-id&gt;.r2.cloudflarestorage.com (empty for AWS S3)"></label>
     <label>Bucket <input name="s3_bucket" value="{{ settings.get('s3_bucket') }}"></label>
-    <label>Region <input name="s3_region" value="{{ settings.get('s3_region') }}" placeholder="auto (R2) or e.g. eu-west-1"></label>
+    <label>Region <input name="s3_region" value="{{ settings.get('s3_region') }}" placeholder="leave empty to detect (AWS) / auto (R2)">
+      <small>AWS: the bucket's region, e.g. us-east-1 - found automatically if empty. R2: auto.</small></label>
     <label>Access key ID <input name="s3_access_key" value="{{ settings.get('s3_access_key') }}" autocomplete="off"></label>
     <label>Secret access key
       <input type="password" name="s3_secret_key" autocomplete="new-password" placeholder="{{ '(saved - leave empty to keep)' if settings.get('s3_secret_key') else '' }}">

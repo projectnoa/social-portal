@@ -1,3 +1,5 @@
+{% set who = groups[0].username if groups|length == 1 else '' %}
+{% include "_reply_top.txt" %}
 {% for g in groups %}
 @{{ g.username }}
 {% for m in g.messages %}
@@ -13,4 +15,7 @@
 {% endfor %}
 {% if not portal_url %}
 Open the portal on your home network to reply.
+{% endif %}
+{% if token %}
+ref: dm.{{ token }}
 {% endif %}

@@ -69,6 +69,8 @@ Another port: `PORTAL_PORT=8443 bash social-portal-lxc.sh --reprovision <id>`.
 | A post fails with a download/fetch error | Run Settings > Storage > Save and test. Make sure the link lifetime is at least 600 s and the lifecycle rule isn't shorter than 1 day. |
 | A reel fails or stays "processing" | Export a smaller H.264/AAC MP4 (1080x1920, under 100 MB) and try again. |
 | Emails don't arrive | Settings > Email > send a test; the error shows there. Usually the app password, or the port/security pair (465 = SSL, 587 = STARTTLS). Check spam. |
+| An email reply wasn't sent | Activity shows why. Common: it came from an address not in "Send to" (reply from the address the portal emails), or it couldn't be verified (see email-setup.md, Answering by email). |
+| Email replies aren't picked up at all | Settings > Answer by email > Save and test the mailbox. Gmail: the same app password works for IMAP. |
 | Times look wrong | Settings > General > Time zone. |
 | The portal doesn't load | `pct exec <id> -- systemctl status social-portal`; has the container's IP changed? |
 

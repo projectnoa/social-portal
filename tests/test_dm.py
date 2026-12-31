@@ -53,11 +53,13 @@ def test_new_messages_are_emailed_once(portal, graph, smtp):
         assert await dm.send_new_message_emails(portal) == 0   # nothing new
         assert await dm.poll(portal) == 0                       # nothing changed
     run(go())
-    assert len(smtp.sent) == 1
-    mail = smtp.sent[0]
-    assert mail["subject"] == "2 new Instagram messages from 2 people"
-    assert "Are you open on Sunday?" in mail["text"] and "@bob" in mail["text"]
-    assert "https://10.0.0.50/inbox/c_1" in mail["text"] and "[photo]" in mail["text"]
+    # one email per conversation, each in its own thread
+    assert [m["subject"] for m in smtp.sent] == ["Instagram DM from @alice", "Instagram DM from @bob"]
+    alice, bob = smtp.sent
+    assert "Are you open on Sunday?" in alice["text"] and "https://10.0.0.50/inbox/c_1" in alice["text"]
+    assert "[photo]" in bob["text"]
+    assert alice["headers"]["References"] != bob["headers"]["References"]
+    assert alice["headers"]["Auto-Submitted"] == "auto-generated" and "X-Social-Portal" in alice["headers"]
     assert portal.db.scalar("SELECT SUM(unread) FROM conversations") == 2
 
 
@@ -77,7 +79,7 @@ def test_email_content_modes_and_delay(portal, graph, smtp):
     run(go())
     assert "secret plans" not in smtp.sent[0]["text"]
     assert "open the portal to read it" in smtp.sent[0]["text"]
-    assert smtp.sent[0]["subject"] == "New Instagram message from @alice"
+    assert smtp.sent[0]["subject"] == "Instagram DM from @alice"
 
 
 def test_email_off_or_failing(portal, graph, smtp):

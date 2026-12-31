@@ -393,7 +393,7 @@ async def publish_post(portal, post_id: int, sleep=asyncio.sleep) -> str:
     published = False
     try:
         client = portal.ig()
-        storage = portal.storage()
+        storage = await asyncio.to_thread(portal.storage)
         try:
             usage, total = await client.publishing_limit()
         except GraphError as exc:

@@ -145,6 +145,9 @@ button.link { background: none; border: none; color: var(--muted); padding: 0; f
 .checklist li::before { content: "○ "; color: var(--accent); }
 .list li { display: grid; gap: .1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
 .list li:first-child { border-top: none; }
+.list li.with-action { grid-template-columns: 1fr auto; align-items: center; gap: .75rem; }
+.list li.with-action > div { display: grid; gap: .1rem; min-width: 0; }
+.seen-bar { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; margin: .5rem 0 1rem; flex-wrap: wrap; }
 .inbox li a, .posts li a { display: grid; gap: .1rem 1rem; padding: .75rem .5rem; border-top: 1px solid var(--line); color: var(--text); border-radius: 8px; }
 .inbox li a { grid-template-columns: 1fr auto; grid-template-areas: "who when" "snippet state"; }
 .inbox li a:hover, .posts li a:hover { background: var(--accent-soft); text-decoration: none; }
@@ -153,6 +156,7 @@ button.link { background: none; border: none; color: var(--muted); padding: 0; f
 .inbox .when { grid-area: when; color: var(--muted); font-size: .85rem; text-align: right; }
 .inbox .state { grid-area: state; font-size: .8rem; color: var(--warn); text-align: right; }
 .inbox .state.closed { color: var(--bad); }
+.inbox .state.seen { color: var(--muted); }
 .inbox li.unread .snippet { color: var(--text); font-weight: 550; }
 .posts li a { grid-template-columns: 64px 1fr auto; align-items: center; }
 .posts .body { display: flex; flex-direction: column; min-width: 0; }

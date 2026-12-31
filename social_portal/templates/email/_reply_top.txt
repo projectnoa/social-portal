@@ -1,0 +1,5 @@
+{% if replies_enabled %}
+{{ marker }}
+Reply to this email to answer{{ (' @' ~ who) if who else '' }} on Instagram (or reply #seen to mark it as seen).
+
+{% endif %}

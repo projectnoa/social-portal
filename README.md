@@ -4,8 +4,9 @@ A small self-hosted portal for running an Instagram account **without the Instag
 It lives on your home network (a Proxmox container) and does three things:
 
 - **Messages** – checks your Instagram inbox every couple of minutes, **emails you** when
-  someone writes (so you hear about it anywhere), and lets you **reply from the portal**.
-  It reminds you before Instagram's 24-hour reply window closes.
+  someone writes (so you hear about it anywhere), and lets you **reply from the portal** – or
+  from anywhere by **replying to the email**. It reminds you before Instagram's 24-hour reply
+  window closes, and you can **mark conversations as seen** when they need no answer.
 - **Posts** – upload photos, carousels, reels and stories that are already edited, add the
   caption and details, and **schedule** them. The portal publishes them on time.
 - **Summary email** – daily, weekly, every two weeks or monthly: messages received and
@@ -24,15 +25,16 @@ added later.
 ## How it works
 
 ```
-                    your home network                          the internet
- ┌──────────────────────────────────────────────┐
- │  browser ──► social-portal container (LXC)    │──► graph.instagram.com  (inbox checks, replies,
- │              · web portal  · background jobs   │                          publishing)
- │              · SQLite      · media checks      │──► your SMTP server      (emails to you)
- └──────────────────────────────────────────────┘──► S3/R2 bucket         (temporary copies of
-                                                       ▲                    media while posting)
-                                    Instagram downloads│each file from a link
-                                    that expires, then the portal deletes it
+                    your home network                         the internet
+ ┌────────────────────────────────────────────┐
+ │ browser ──► social-portal container (LXC)  │──► graph.facebook.com     (inbox checks, replies,
+ │             · web portal · background jobs │    or graph.instagram.com   publishing)
+ │             · SQLite     · media checks    │──► your mail account      (emails to you, and
+ │                                            │                            your replies via IMAP)
+ └────────────────────────────────────────────┘──► S3/R2 bucket           (temporary copies of
+                                                    ▲                       media while posting)
+                                 Instagram downloads│each file from a link
+                                 that expires, then the portal deletes it
 ```
 
 Everything goes **out** from your network; nothing on the internet connects in. The one
@@ -114,7 +116,12 @@ The portal can only do what Meta's API allows:
 ## Using it
 
 - **Inbox:** conversations needing a reply show the time left. Long replies are split into
-  1000-byte messages automatically. "Check now" checks immediately.
+  1000-byte messages automatically. "Check now" checks immediately. **Seen** (on the dashboard or
+  in a conversation) hides a conversation from "waiting for a reply" until that person writes
+  again.
+- **Answer by email:** reply to a new-message email and the portal sends your text to Instagram,
+  or reply `#seen`. It reads the replies from its own mailbox over IMAP, so nothing on your
+  network is opened. See [docs/email-setup.md](docs/email-setup.md#answering-by-email).
 - **New post:** pick the type, upload the files (in order for a carousel), write the caption,
   optional alt text, collaborators (up to 3), the AI-generated label, then schedule, post now
   or save a draft. Images are turned upright, converted to sRGB JPEG and scaled to 1440 px;

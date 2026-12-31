@@ -1,8 +1,12 @@
 {% extends "_layout.html" %}
-{% block title %}Reply window closing{% endblock %}
+{% block title %}Reply window closing{% if token %}<p style="margin:12px 0 0;font-size:11px;color:#9a9aae;">ref: dm.{{ token }}</p>{% endif %}
+{% endblock %}
 {% block body %}
+{% set who = username_from %}
+{% include "_reply_top.html" %}
 <p style="margin:0 0 12px;font-size:18px;font-weight:600;">Reply to @{{ username_from }} {{ closes_at|until }}</p>
 <p style="margin:0 0 12px;">They messaged you {{ last_at|ago }}. Instagram stops delivering replies at <strong>{{ closes_at|dt }}</strong>.</p>
 {% if text %}<blockquote style="margin:0 0 16px;padding:10px 14px;background:#f7f7fa;border-radius:10px;white-space:pre-wrap;">{{ text }}</blockquote>{% endif %}
 {% if url %}<p><a href="{{ url }}" style="display:inline-block;background:#5b4bdb;color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:14px;">Reply in the portal</a></p>{% else %}<p style="color:#77778a;">Open the portal on your home network to reply.</p>{% endif %}
+{% if token %}<p style="margin:12px 0 0;font-size:11px;color:#9a9aae;">ref: dm.{{ token }}</p>{% endif %}
 {% endblock %}

@@ -1,0 +1,11 @@
+{% extends "_layout.html" %}
+{% block title %}{{ 'Reply sent' if ok else 'Reply not sent' }}{% endblock %}
+{% block body %}
+{% set who = username_from %}
+{% include "_reply_top.html" %}
+<p style="margin:0 0 12px;font-size:18px;font-weight:600;color:{{ '#1b7f3b' if ok else '#b3261e' }};">{{ 'Sent' if ok else 'Not sent' }}</p>
+<p style="margin:0 0 12px;">{{ detail }}</p>
+{% if text %}<blockquote style="margin:0 0 16px;padding:10px 14px;background:#f7f7fa;border-radius:10px;white-space:pre-wrap;">{{ text }}</blockquote>{% endif %}
+{% if url %}<p><a href="{{ url }}" style="color:#5b4bdb;">Open the conversation in the portal</a></p>{% endif %}
+{% if token %}<p style="margin:12px 0 0;font-size:11px;color:#9a9aae;">ref: dm.{{ token }}</p>{% endif %}
+{% endblock %}
