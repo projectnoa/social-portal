@@ -6,9 +6,9 @@ import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from .. import digest, workers
+from .. import digest, mailbox, threads, workers
 from ..instagram import GraphError
-from ..mailer import MailError
+from ..mailer import MailError, free_sender_warning
 from ..security import MIN_PASSWORD_LENGTH, hash_password, new_csrf_token, verify_password
 from ..storage import StorageError
 from ..timeutil import valid_zone, zone_names
@@ -16,13 +16,16 @@ from .deps import check_csrf, flash, password_version, portal_of, redirect, rend
 
 router = APIRouter()
 
-SECTIONS = ("instagram", "email", "notifications", "digest", "storage", "general", "password")
+SECTIONS = ("instagram", "email", "replies", "notifications", "digest", "storage", "general", "password")
 
 
 @router.get("/settings")
 async def settings_page(request: Request, user: str = Depends(require_user)):
     portal = portal_of(request)
+    imap = mailbox.ImapSettings.from_settings(portal.settings)
     return render(request, "settings.html", zones=zone_names(), weekdays=digest.WEEKDAYS,
+                  imap_guess=mailbox.guess_imap_host(portal.settings.get("smtp_host")), imap=imap,
+                  reply_to=threads.reply_address(portal.settings),
                   frequencies=digest.FREQUENCY_LABELS, next_digest=digest.next_due(portal.settings, portal.tz),
                   digest_schedule=digest.describe(portal.settings), min_length=MIN_PASSWORD_LENGTH)
 
@@ -71,6 +74,33 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
                 info = await portal.connect_instagram(token, str(form.get("ig_account_id") or ""))
                 flash(request, f"Connected as @{info.get('username')}. The first inbox check runs now "
                                "(it imports recent conversations without emailing you).")
+        elif section == "replies":
+            before = (s.get("imap_host"), s.get("imap_user"), s.get("imap_folder"), s.get("smtp_host"))
+            s.update({
+                "replies_enabled": form.get("replies_enabled") == "on",
+                "imap_host": str(form.get("imap_host") or "").strip(),
+                "imap_port": form.get("imap_port") or 993,
+                "imap_security": form.get("imap_security") or "ssl",
+                "imap_user": str(form.get("imap_user") or "").strip(),
+                "imap_password": _secret(form, "imap_password", s.get("imap_password")),
+                "imap_folder": str(form.get("imap_folder") or "INBOX").strip(),
+                "reply_require_auth": form.get("reply_require_auth") == "on",
+                "reply_confirm": form.get("reply_confirm") == "on",
+            })
+            if before != (s.get("imap_host"), s.get("imap_user"), s.get("imap_folder"), s.get("smtp_host")):
+                s.update({"imap_uidvalidity": 0, "imap_last_uid": 0})  # new mailbox: start from its newest mail
+            if action == "test":
+                cfg = mailbox.ImapSettings.from_settings(s)
+                count = await asyncio.to_thread(mailbox.check, cfg)
+                flash(request, f"Mailbox works: logged in to {cfg.host} as {cfg.user}, "
+                               f"{count} message(s) in {cfg.folder}.")
+            else:
+                flash(request, "Answering by email is on - replies to the portal's emails are sent to Instagram."
+                      if s.get("replies_enabled") else "Answering by email is off.")
+            if s.get("replies_enabled") and not s.get("reply_require_auth"):
+                flash(request, "Sender verification is off: anyone who can fake your address and has seen one of "
+                               "the portal's emails could send messages as you.", "warn")
+            portal.kick("replies")
         elif section == "email":
             s.update({
                 "smtp_host": form.get("smtp_host"), "smtp_port": form.get("smtp_port") or 587,
@@ -78,9 +108,14 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
                 "smtp_password": _secret(form, "smtp_password", s.get("smtp_password")),
                 "mail_from": form.get("mail_from"), "mail_to": form.get("mail_to"),
             })
+            warning = free_sender_warning(s.get("mail_from"), s.get("smtp_host"))
+            if warning:
+                flash(request, warning, "warn")
             if action == "test":
                 await portal.send_email("Social portal test email", "test")
-                flash(request, f"Test email sent to {', '.join(s.mail_recipients())}.")
+                flash(request, f"Test email handed to {s.get('smtp_host')} for {', '.join(s.mail_recipients())}. "
+                               "If it doesn't arrive within a few minutes, check spam, then your provider's "
+                               "delivery log.")
             else:
                 flash(request, "Email settings saved. Use 'Send a test email' to check them.")
         elif section == "notifications":
@@ -112,7 +147,7 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
         elif section == "storage":
             s.update({
                 "s3_endpoint": str(form.get("s3_endpoint") or "").rstrip("/"),
-                "s3_region": form.get("s3_region") or "auto", "s3_bucket": form.get("s3_bucket"),
+                "s3_region": form.get("s3_region") or "", "s3_bucket": form.get("s3_bucket"),
                 "s3_access_key": form.get("s3_access_key"),
                 "s3_secret_key": _secret(form, "s3_secret_key", s.get("s3_secret_key")),
                 "s3_prefix": form.get("s3_prefix") or "",
@@ -120,7 +155,8 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
                 "s3_url_expiry": form.get("s3_url_expiry") or 3600,
             })
             if action == "test":
-                url = await asyncio.to_thread(portal.storage().self_test, portal.config.uploads_dir / "staging")
+                storage = await asyncio.to_thread(portal.storage)
+                url = await asyncio.to_thread(storage.self_test, portal.config.uploads_dir / "staging")
                 flash(request, f"Storage works: uploaded, opened the link ({url}) and deleted the test file.")
             else:
                 flash(request, "Storage settings saved. Use 'Test storage' to check them.")
@@ -148,7 +184,7 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
             flash(request, "Password changed. Other browsers were signed out.")
     except GraphError as exc:
         flash(request, f"Instagram said: {exc}", "error")
-    except (MailError, StorageError, ValueError) as exc:
+    except (MailError, StorageError, ValueError, mailbox.MailboxError) as exc:
         flash(request, str(exc)[:1].upper() + str(exc)[1:], "error")
     except Exception as exc:  # noqa: BLE001 - show it rather than a blank error page
         if type(exc).__name__ == "NotConnected":

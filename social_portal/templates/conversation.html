@@ -29,11 +29,28 @@
         {% endfor %}
         {% if not m.text and not item.attachments %}<p class="muted">[empty message]</p>{% endif %}
       </div>
-      <span class="meta">{{ m.created_at|dt }}{% if m.source == 'portal' %} · sent from the portal{% endif %}</span>
+      <span class="meta">{{ m.created_at|dt }}{% if m.source == 'portal' %} · sent from the portal{% elif m.source == 'email' %} · sent by email{% endif %}</span>
     </li>
     {% endfor %}
   </ol>
 
+  {% if needs_reply or seen %}
+  <div class="seen-bar">
+    {% if seen %}
+    <span class="small muted">Marked as seen - hidden from "waiting for a reply" until @{{ conv.peer_username or 'they' }} write again.</span>
+    <form method="post" action="/inbox/{{ conv.id }}/unseen">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button type="submit" class="secondary small">Undo</button>
+    </form>
+    {% else %}
+    <span class="small muted">No reply needed?</span>
+    <form method="post" action="/inbox/{{ conv.id }}/seen">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button type="submit" class="secondary small">Mark as seen</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
   {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
   {% if window.open %}
   <form method="post" action="/inbox/{{ conv.id }}/reply" class="reply">

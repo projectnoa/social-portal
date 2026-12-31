@@ -23,6 +23,8 @@
         <span class="state {% if not r.window.open %}closed{% endif %}">
           {% if r.window.open %}reply {{ r.window.closes_at|until }}{% else %}window closed{% endif %}
         </span>
+        {% elif r.seen %}
+        <span class="state seen">seen</span>
         {% endif %}
       </a>
     </li>

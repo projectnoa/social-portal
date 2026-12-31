@@ -92,7 +92,7 @@ def test_test_email_and_storage(client, portal, smtp, s3, monkeypatch):
     r = client.post("/settings/email", data={"csrf": csrf, "action": "test", "smtp_host": "smtp.example.com",
                                              "smtp_port": "587", "smtp_security": "starttls",
                                              "mail_from": "portal@example.com", "mail_to": "me@example.com"})
-    assert "Test email sent" in r.text and smtp.sent[-1]["subject"] == "Social portal test email"
+    assert "Test email handed to smtp.example.com" in r.text and smtp.sent[-1]["subject"] == "Social portal test email"
 
     class Response:
         status_code = 200
@@ -192,3 +192,51 @@ def test_settings_accept_a_unified_login_token(client, portal, graph):
     graph.assigned.append({"id": "2", "username": "second"})
     r = client.post("/settings/instagram", data={"csrf": csrf, "ig_token": FB_TOKEN, "action": "save"})
     assert "several Instagram accounts" in r.text
+
+
+def test_free_mail_sender_warning(client, portal):
+    csrf = set_up(client, portal)
+    r = client.post("/settings/email", data={"csrf": csrf, "smtp_host": "smtp-relay.brevo.com", "smtp_port": "587",
+                                             "smtp_security": "starttls", "mail_from": "Juan <juan@gmail.com>",
+                                             "mail_to": "juan@gmail.com"})
+    assert "only accepts its addresses from its own servers" in r.text
+    r = client.post("/settings/email", data={"csrf": csrf, "smtp_host": "smtp.gmail.com", "smtp_port": "587",
+                                             "smtp_security": "starttls", "mail_from": "juan@gmail.com",
+                                             "mail_to": "juan@gmail.com"})
+    assert "only accepts" not in r.text
+
+
+def test_mark_as_seen_and_undo(client, portal):
+    csrf = set_up(client, portal)
+    configure(portal)
+    t = now()
+    portal.db.execute("INSERT INTO conversations (id, peer_id, peer_username, last_inbound_at, last_message_at, "
+                      "last_snippet, unread) VALUES ('c_1', '9001', 'alice', ?, ?, 'thanks!', 1)", (t - 60, t - 60))
+    assert "/inbox/c_1/seen" in client.get("/").text
+    r = client.post("/inbox/c_1/seen", data={"csrf": csrf}, headers={"referer": "http://testserver/"})
+    assert r.url.path == "/" and "marked as seen" in r.text and "/inbox/c_1/seen" not in r.text
+    assert 'class="state seen"' in client.get("/inbox").text
+    page = client.get("/inbox/c_1").text
+    assert "Marked as seen" in page and "/inbox/c_1/unseen" in page
+    client.post("/inbox/c_1/unseen", data={"csrf": csrf})
+    assert "/inbox/c_1/seen" in client.get("/").text
+
+
+def test_answer_by_email_settings(client, portal, monkeypatch):
+    from social_portal import mailbox
+
+    csrf = set_up(client, portal)
+    configure(portal)
+    portal.settings.update({"smtp_host": "smtp.gmail.com", "smtp_user": "portal@gmail.com", "smtp_password": "pw"})
+    page = client.get("/settings").text
+    assert "Answer by email" in page and "imap.gmail.com" in page
+    seen = {}
+    monkeypatch.setattr(mailbox, "check", lambda cfg: seen.setdefault("cfg", cfg) and 12)
+    r = client.post("/settings/replies", data={"csrf": csrf, "replies_enabled": "on", "imap_port": "993",
+                                               "imap_security": "ssl", "imap_folder": "INBOX",
+                                               "reply_require_auth": "on", "reply_confirm": "on", "action": "test"})
+    assert "Mailbox works" in r.text and seen["cfg"].host == "imap.gmail.com" and seen["cfg"].password == "pw"
+    assert portal.settings.get("replies_enabled") is True
+    r = client.post("/settings/replies", data={"csrf": csrf, "replies_enabled": "on", "imap_port": "993",
+                                               "imap_security": "ssl", "imap_folder": "INBOX"})
+    assert "Sender verification is off" in r.text

@@ -1,3 +1,5 @@
+{% set who = username_from %}
+{% include "_reply_top.txt" %}
 @{{ username_from }} messaged you {{ last_at|ago }} and hasn't had a reply.
 Instagram stops delivering replies at {{ closes_at|dt }} ({{ closes_at|until }}).
 {% if text %}
@@ -5,4 +7,8 @@ Instagram stops delivering replies at {{ closes_at|dt }} ({{ closes_at|until }})
   "{{ text }}"
 {% endif %}
 
-{{ ('Reply: ' ~ url) if url else 'Open the portal on your home network to reply.' }}
+{{ ('Open: ' ~ url) if url else 'Open the portal on your home network to reply.' }}
+{% if token %}
+
+ref: dm.{{ token }}
+{% endif %}

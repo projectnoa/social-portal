@@ -10,13 +10,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import activity, mailer
+from . import __version__, activity, mailer
 from .config import Config
 from .db import Database
 from .instagram import GraphError, InstagramClient, api_mode_for
 from .security import SecretBox, load_or_create_key, new_setup_code
 from .settings import Settings
-from .storage import S3Settings, S3Storage
+from .storage import S3Settings, S3Storage, detect_aws_region, needs_region_lookup
 from .timeutil import ago, fmt, now, until, zone
 
 log = logging.getLogger("social_portal")
@@ -178,7 +178,12 @@ class Portal:
 
     # --- storage --------------------------------------------------------------------------
     def storage(self) -> S3Storage:
-        return S3Storage(S3Settings.from_settings(self.settings), client=self.s3_client)
+        cfg = S3Settings.from_settings(self.settings)
+        if cfg.configured and needs_region_lookup(cfg.endpoint, cfg.region) and self.s3_client is None:
+            cfg.region = detect_aws_region(cfg.bucket)
+            self.settings.set("s3_region", cfg.region)  # remember it
+            self.record("storage", f"Bucket '{cfg.bucket}' is in AWS region {cfg.region}")
+        return S3Storage(cfg, client=self.s3_client)
 
     def storage_configured(self) -> bool:
         return S3Settings.from_settings(self.settings).configured
@@ -195,11 +200,15 @@ class Portal:
         html = self.mail_env.get_template(f"{template}.html").render(**base)
         return text, html
 
-    async def send_email(self, subject: str, template: str, **context: Any) -> None:
+    async def send_email(self, subject: str, template: str, headers: dict[str, str] | None = None,
+                         **context: Any) -> None:
         cfg = mailer.SmtpSettings.from_settings(self.settings)
         text, html = self.render_email(template, **context)
+        # marks the mail as automatic: out-of-office replies stay quiet, and the reply reader
+        # never mistakes the portal's own mail for an answer
+        all_headers = {"Auto-Submitted": "auto-generated", "X-Social-Portal": __version__, **(headers or {})}
         try:
-            await asyncio.to_thread(self.smtp_send, cfg, subject, text, html)
+            await asyncio.to_thread(self.smtp_send, cfg, subject, text, html, headers=all_headers)
         except mailer.MailError as exc:
             self.settings.update({"email_last_error": str(exc), "email_last_error_at": now()})
             self.record("email", f"Couldn't send \"{subject}\": {exc}", "error", "/settings#email")

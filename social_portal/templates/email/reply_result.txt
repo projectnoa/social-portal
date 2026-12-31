@@ -1,0 +1,16 @@
+{% set who = username_from %}
+{% include "_reply_top.txt" %}
+{{ detail if ok else 'Not sent. ' ~ detail }}
+{% if text %}
+
+Your reply:
+{% for line in text.splitlines() %}
+  {{ line }}
+{% endfor %}
+{% endif %}
+
+{{ ('Open: ' ~ url) if url else '' }}
+{% if token %}
+
+ref: dm.{{ token }}
+{% endif %}
