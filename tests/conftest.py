@@ -15,7 +15,8 @@ from PIL import Image
 from social_portal.config import Config
 from social_portal.core import Portal
 
-TOKEN = "IGAAtesttoken"
+TOKEN = "IGAAtesttoken"            # Instagram Login token (graph.instagram.com)
+FB_TOKEN = "EAAGtestsystemusertoken"  # Unified Login system-user token (graph.facebook.com)
 ME = {"user_id": "17841400000000001", "username": "myshop", "name": "My Shop", "account_type": "BUSINESS"}
 
 
@@ -23,7 +24,8 @@ class FakeGraph:
     """Enough of graph.instagram.com for the portal's calls."""
 
     def __init__(self):
-        self.valid_tokens = {TOKEN}
+        self.valid_tokens = {TOKEN, FB_TOKEN}
+        self.assigned = [{"id": ME["user_id"], "username": ME["username"], "name": ME["name"]}]
         self.conversations: dict[str, dict] = {}   # id -> {"updated_time": int, "messages": [ids newest first]}
         self.messages: dict[str, dict] = {}
         self.sent: list[dict] = []
@@ -69,28 +71,43 @@ class FakeGraph:
             self.valid_tokens.add(new)
             return httpx.Response(200, json={"access_token": new, "token_type": "bearer",
                                              "expires_in": self.refresh_expires_in})
-        auth = request.headers.get("authorization", "")
-        if auth.removeprefix("Bearer ") not in self.valid_tokens:
+        auth = request.headers.get("authorization", "").removeprefix("Bearer ")
+        expected_host = "graph.facebook.com" if auth.startswith("EAA") else "graph.instagram.com"
+        if request.url.host != expected_host:
+            return self._error(400, 190, "Invalid OAuth access token - Cannot parse access token")
+        if auth not in self.valid_tokens:
             return self._error(400, 190, "Error validating access token: Session has expired")
+        unified = auth.startswith("EAA")
         parts = path.strip("/").split("/")[1:]  # drop the version
+        # the account can be addressed as "me" (Instagram Login) or by its ID (both)
+        if parts and parts[0] == ME["user_id"] or (parts and parts[0] == "me" and not unified):
+            parts = ["@account"] + parts[1:]
         key = f"{request.method} {'/'.join(parts)}"
         for route, err in list(self.fail_next.items()):
             if key.startswith(route):
                 del self.fail_next[route]
                 return httpx.Response(err.get("status", 400), json={"error": err})
         fields = params.get("fields", "")
-        if parts == ["me"]:
+        if parts == ["me", "assigned_instagram_accounts"] and unified:
+            return httpx.Response(200, json={"data": self.assigned})
+        if parts == ["@account"]:
             if "followers_count" in fields:
                 return httpx.Response(200, json={"followers_count": 1234, "follows_count": 50, "media_count": 77})
+            if unified:  # the Facebook host has no account_type / user_id fields
+                if "account_type" in fields or "user_id" in fields:
+                    return self._error(400, 100, "(#100) Tried accessing nonexisting field (account_type)")
+                return httpx.Response(200, json={"id": ME["user_id"], "username": ME["username"], "name": ME["name"]})
             return httpx.Response(200, json=ME)
-        if parts == ["me", "conversations"]:
+        if parts == ["@account", "conversations"]:
             convs = sorted(self.conversations.items(), key=lambda kv: -kv[1]["updated_time"])
             data = [{"id": cid, "updated_time": _iso(c["updated_time"])} for cid, c in convs]
             return httpx.Response(200, json={"data": data[: int(params.get("limit", 25))]})
-        if parts == ["me", "messages"] and request.method == "POST":
+        if parts == ["@account", "messages"] and request.method == "POST":
             self.sent.append(body)
             return httpx.Response(200, json={"recipient_id": body["recipient"]["id"],
                                              "message_id": f"m_sent_{len(self.sent)}"})
+        if parts[:1] != ["@account"] and len(parts) == 2:
+            return self._error(400, 100, f"Unsupported request on {parts[0]}")
         if len(parts) == 2 and parts[1] == "media" and request.method == "POST":
             cid = f"ct_{next(self._ids)}"
             self.containers[cid] = body

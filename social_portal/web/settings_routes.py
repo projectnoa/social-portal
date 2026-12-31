@@ -50,6 +50,9 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
                 s.update({"ig_token": "", "ig_token_status": "", "ig_token_error": ""})
                 portal.record("instagram", "Instagram disconnected (token removed from the portal)", "warn")
                 flash(request, "Token removed. Messages aren't checked and posts won't publish until you add one.")
+            elif action == "refresh" and s.get("ig_api") == "facebook":
+                flash(request, "This token comes from Unified login and is renewed in the Meta App Dashboard "
+                               "(if it was set to expire at all) - there's nothing to renew here.")
             elif action == "refresh":
                 if await workers.refresh_token_if_due(portal, force=True):
                     flash(request, f"Token renewed - valid until {portal.format_time(s.get('ig_token_expires_at'))}.")
@@ -65,7 +68,7 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
                 token = "".join(str(form.get("ig_token") or "").split())
                 if not token:
                     raise ValueError("paste the access token first")
-                info = await portal.connect_instagram(token)
+                info = await portal.connect_instagram(token, str(form.get("ig_account_id") or ""))
                 flash(request, f"Connected as @{info.get('username')}. The first inbox check runs now "
                                "(it imports recent conversations without emailing you).")
         elif section == "email":

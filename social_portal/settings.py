@@ -47,6 +47,7 @@ DEFAULTS: dict[str, Any] = {
     "s3_url_expiry": 3600,
     # Instagram connection
     "ig_token": "",
+    "ig_api": "instagram",         # instagram = Instagram Login token; facebook = Unified Login token
     "ig_user_id": "",
     "ig_username": "",
     "ig_name": "",
@@ -77,6 +78,7 @@ CHOICES: dict[str, tuple[str, ...]] = {
     "notify_content": ("full", "preview", "none"),
     "digest_frequency": ("off", "daily", "weekly", "biweekly", "monthly"),
     "smtp_security": ("starttls", "ssl", "none"),
+    "ig_api": ("instagram", "facebook"),
 }
 
 LIMITS: dict[str, tuple[int, int]] = {

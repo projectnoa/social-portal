@@ -112,16 +112,16 @@ def test_expired_token_is_reported_once(portal, graph, smtp):
     asyncio.run(go())
     assert portal.settings.get("ig_token_status") == "invalid"
     alerts = [m for m in smtp.sent if "token" in m["subject"]]
-    assert len(alerts) == 1 and "password" in alerts[0]["text"]
+    assert len(alerts) == 1 and "Unified login" in alerts[0]["text"]
 
 
 def test_failing_checks_alert_after_an_hour(portal, graph, smtp):
     configure(portal)
-    graph.fail_next["GET me/conversations"] = {"message": "Service unavailable", "code": 2, "status": 503}
+    graph.fail_next["GET @account/conversations"] = {"message": "Service unavailable", "code": 2, "status": 503}
     asyncio.run(workers.dm_job(portal))
     assert portal.settings.get("dm_failing_since") and not smtp.sent
     portal.settings.set("dm_failing_since", now() - 4000)
-    graph.fail_next["GET me/conversations"] = {"message": "Service unavailable", "code": 2, "status": 503}
+    graph.fail_next["GET @account/conversations"] = {"message": "Service unavailable", "code": 2, "status": 503}
     asyncio.run(workers.dm_job(portal))
     assert any("aren't being checked" in m["subject"] for m in smtp.sent)
     asyncio.run(workers.dm_job(portal))  # works again

@@ -11,26 +11,37 @@
 <section class="card" id="instagram">
   <h2>Instagram</h2>
   {% if settings.get('ig_token') %}
+  {% set unified = settings.get('ig_api') == 'facebook' %}
   <dl class="facts">
-    <dt>Account</dt><dd>@{{ settings.get('ig_username') }} {% if settings.get('ig_name') %}({{ settings.get('ig_name') }}){% endif %} · {{ settings.get('ig_account_type')|lower|replace('_', ' ') }}</dd>
-    <dt>Token</dt><dd>{% if settings.get('ig_token_status') == 'invalid' %}<span class="bad">rejected: {{ settings.get('ig_token_error') }}</span>{% else %}working{% endif %}</dd>
+    <dt>Account</dt><dd>@{{ settings.get('ig_username') }} {% if settings.get('ig_name') %}({{ settings.get('ig_name') }}){% endif %}{% if settings.get('ig_account_type') %} · {{ settings.get('ig_account_type')|lower|replace('_', ' ') }}{% endif %} · ID {{ settings.get('ig_user_id') }}</dd>
+    <dt>Token</dt><dd>{% if settings.get('ig_token_status') == 'invalid' %}<span class="bad">rejected: {{ settings.get('ig_token_error') }}</span>{% else %}working{% endif %}
+      · {{ 'Unified login (system user)' if unified else 'Instagram login' }}</dd>
+    {% if unified %}
+    <dt>Valid until</dt><dd>{% if settings.get('ig_token_expires_at') %}{{ settings.get('ig_token_expires_at')|dt('%a %d %b %Y, %H:%M') }}{% else %}doesn't expire (if the configuration was left at "Never"){% endif %}</dd>
+    {% else %}
     <dt>Valid until</dt><dd>{{ settings.get('ig_token_expires_at')|dt('%a %d %b %Y, %H:%M') }}{% if not settings.get('ig_token_refreshed_at') %} (estimated - exact after the first renewal){% endif %}</dd>
     <dt>Renewed</dt><dd>{{ settings.get('ig_token_refreshed_at')|ago }} · the portal renews it every week</dd>
+    {% endif %}
   </dl>
   {% endif %}
   <form method="post" action="/settings/instagram" class="stack">
     <input type="hidden" name="csrf" value="{{ csrf_token }}">
     <label>{% if settings.get('ig_token') %}Replace the access token{% else %}Access token{% endif %}
-      <textarea name="ig_token" rows="3" autocomplete="off" spellcheck="false" placeholder="IGAA..."></textarea>
-      <small>From the Meta App Dashboard: Instagram &gt; API setup with Instagram login &gt; Generate access tokens.
-        See <code>docs/meta-setup.md</code>. It's stored encrypted.</small>
+      <textarea name="ig_token" rows="3" autocomplete="off" spellcheck="false" placeholder="EAA… (or IGAA… from an older app)"></textarea>
+      <small>From the Meta App Dashboard: Use cases &gt; Instagram &gt; Customize &gt; API setup with Unified login &gt;
+        Generate token (older apps: API setup with Instagram login). Both kinds work. See <code>docs/meta-setup.md</code>.
+        It's stored encrypted.</small>
+    </label>
+    <label><span>Instagram account ID <span class="muted">(optional)</span></span>
+      <input name="ig_account_id" inputmode="numeric" autocomplete="off" placeholder="only if the portal asks for it">
+      <small>A Unified login token can cover several accounts; the portal uses the only one, or asks you to pick.</small>
     </label>
     <div class="row wrap">
       <button type="submit" name="action" value="save">Save and check</button>
       {% if settings.get('ig_token') %}
       <button type="submit" name="action" value="check" class="secondary" formnovalidate>Check connection</button>
-      <button type="submit" name="action" value="refresh" class="secondary" formnovalidate>Renew token now</button>
-      <button type="submit" name="action" value="disconnect" class="danger" formnovalidate data-confirm="Remove the token from the portal? You'll need your Instagram password to make a new one.">Disconnect</button>
+      {% if settings.get('ig_api') != 'facebook' %}<button type="submit" name="action" value="refresh" class="secondary" formnovalidate>Renew token now</button>{% endif %}
+      <button type="submit" name="action" value="disconnect" class="danger" formnovalidate data-confirm="Remove the token from the portal? You'll need your Instagram or Facebook login to make a new one.">Disconnect</button>
       {% endif %}
     </div>
   </form>

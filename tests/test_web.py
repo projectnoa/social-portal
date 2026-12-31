@@ -175,3 +175,20 @@ def test_media_and_pages_need_login(client, portal):
     for path in ("/", "/inbox", "/posts", "/posts/new", "/settings", "/activity", "/media/1/file"):
         assert client.get(path, follow_redirects=False).status_code == 303
     assert client.get("/healthz").json()["ok"] is True
+
+
+def test_settings_accept_a_unified_login_token(client, portal, graph):
+    from conftest import FB_TOKEN
+
+    csrf = set_up(client, portal)
+    r = client.post("/settings/instagram", data={"csrf": csrf, "ig_token": FB_TOKEN, "ig_account_id": "",
+                                                 "action": "save"})
+    assert "Connected as @myshop" in r.text
+    page = client.get("/settings").text
+    assert "Unified login (system user)" in page and "doesn't expire" in page and "Renew token now" not in page
+    r = client.post("/settings/instagram", data={"csrf": csrf, "action": "refresh"})
+    assert "nothing to renew" in r.text
+    assert "doesn't expire" in client.get("/").text
+    graph.assigned.append({"id": "2", "username": "second"})
+    r = client.post("/settings/instagram", data={"csrf": csrf, "ig_token": FB_TOKEN, "action": "save"})
+    assert "several Instagram accounts" in r.text

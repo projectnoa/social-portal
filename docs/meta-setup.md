@@ -1,66 +1,111 @@
 # Connecting Instagram (Meta app and access token)
 
-The portal talks to Instagram through Meta's official **Instagram API with Instagram login**.
-For your own account you don't need App Review, business verification, a Facebook Page or
-webhooks: an app in Development mode and a token from the App Dashboard are enough.
+The portal talks to Instagram through Meta's official API. For your own account you don't
+need App Review, business verification, a Facebook Page or webhooks: an app in Development
+mode and a token generated in the App Dashboard are enough.
 
-You need the Instagram password for this, so do it **before** you lock the password away.
+Meta changed the setup in late October 2026: **new apps only offer "API setup with Unified
+login"**, which needs a (free) business portfolio and gives a *system-user* token that doesn't
+expire. Apps created before that may still show "API setup with Instagram login". The portal
+accepts both kinds of token and works out which one you pasted.
 
-## 1. Make the account a professional account
+You need your Instagram (or linked Facebook) login for this, so do it **before** you lock the
+password away.
 
-In the Instagram app: your profile > menu > **Account type and tools** > **Switch to
-professional account**, then pick **Creator** or **Business** (either works). Professional
-accounts are always public.
+## 1. Prepare the Instagram account
 
-## 2. Let tools read your messages
+- It must be a **public Business or Creator** account. In the Instagram app: your profile >
+  menu > **Account type and tools > Switch to professional account**.
+- Let tools read your messages: **Settings > Messages and story replies > Message controls >
+  Connected tools > Allow access to messages**. Without it the portal can't see or answer DMs.
 
-In the Instagram app: **Settings > Messages and story replies > Message controls >
-Connected tools** > turn on **Allow access to messages**. Without it the portal can't see
-or answer your DMs.
+## 2. Business portfolio with your Instagram account
 
-## 3. Create a Meta developer account and app
+1. Go to <https://business.facebook.com> and log in with your Facebook account.
+2. Create a business portfolio if you don't have one. Use a plain name (no special
+   characters; Meta rejects some generic words).
+3. With the portfolio selected (switcher at the top left), open **Settings > Business
+   settings > Accounts > Instagram accounts > + Add** and log in to Instagram.
 
-1. Go to <https://developers.facebook.com>, log in and register as a developer if asked.
-2. **My Apps > Create app**. Name it e.g. `social-portal`.
-3. Use case: **Manage messaging & content on Instagram**. Skip connecting a business
-   portfolio if offered. Create the app.
-4. Open the use case and choose **API setup with Instagram login**.
-5. Under permissions, `instagram_business_basic` and `instagram_business_manage_messages`
-   are added by default. **Add `instagram_business_content_publish`** too (needed to post).
+An Instagram account can belong to only one portfolio. A Facebook Page is not needed.
 
-The app stays in **Development** mode. That's fine: it only ever serves your own account.
+## 3. Create the app
 
-## 4. Generate the access token
+1. At <https://developers.facebook.com/apps> (register as a developer if asked), click
+   **Create app**, enter a name (e.g. `social-portal`) and your email.
+2. **Use cases:** filter by *Content management*, tick **Manage messaging & content on
+   Instagram**.
+3. **Business:** choose your portfolio. Click through the remaining steps and **Create app**.
+4. In the app: **Use cases** > **Customize** next to the Instagram use case > **API setup with
+   Unified login** in the left menu.
+   - No such entry? The app isn't owned by your portfolio: connect it (app settings) or create
+     the app again and pick the portfolio in step 3.
+   - Only "API setup with Instagram login" there? You have an older app - see the end of this page.
 
-1. In **API setup with Instagram login > Generate access tokens**, click **Add account**
-   and log in to your Instagram account in the popup.
-2. If the dashboard says the account has to accept an invitation first, open Instagram **on
-   the web** > Settings > Website permissions > Apps and websites > **Tester invites** and
-   accept it, then come back.
-3. Click **Generate token** next to the account, log in again if asked, and **copy the token**
-   (it starts with `IGAA…`). Tokens from the dashboard last 60 days.
+The app stays in **Development** mode. That's fine: it only serves your own account.
 
-## 5. Paste it into the portal
+## 4. Create the login configuration
 
-Portal > **Settings > Instagram** > paste > **Save and check**. It shows your username and
-starts the first inbox check, which imports recent conversations without emailing you.
+1. Under **1. Configure your app**, click **Create new configuration**.
+2. Keep the defaults in "Confirm login configuration details": access token type
+   **System-user access token**, expiration **Never**.
+3. Check the permissions include **`instagram_basic`**, **`instagram_content_publish`** and
+   **`instagram_manage_messages`** (edit the configuration if one is missing).
+4. **Create from template**.
 
-From then on the portal renews the token every week, so it doesn't expire as long as the
-portal is running. It emails you if Instagram ever rejects it.
+## 5. Add your account as a tester
 
-## When would you need the password again?
+1. Under **2. Generate access tokens**, click **Add account > Continue**.
+2. Choose the **Instagram Tester** role, search for your username, **Add**.
+3. Accept the invitation on **instagram.com in a browser** (the phone app doesn't show it):
+   **Settings > Website permissions > Apps and websites > Tester invites**.
 
-- The container was off for more than 60 days, or Instagram revoked the token (for example
-  after a password change or a security check). Repeat step 4 and paste the new token.
-- You want replies later than 24 hours after a message: that needs Meta's **Human Agent**
-  feature, which requires App Review. Then turn on "Use the human agent tag" in
-  Settings > Notifications.
+## 6. Generate the token
+
+1. Refresh the App Dashboard page and click **Generate token** next to your account.
+2. Choose **Continue with Facebook** or **Continue with Instagram**.
+3. Select your portfolio and Instagram account. Skip anything about ad accounts.
+4. **Copy the token immediately** - Meta shows it only once. It starts with `EAA…`.
+
+## 7. Paste it into the portal
+
+Portal > **Settings > Instagram** > paste the token > **Save and check**. The portal finds the
+Instagram account through the token and shows its username. (If the token covers several
+accounts it lists them; put the ID of the right one in "Instagram account ID".) The first inbox
+check then imports recent conversations without emailing you.
+
+## If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| "Instagram Pro account required", or no accounts to choose | The account isn't in the portfolio yet - step 2. |
+| Your account isn't in the token table | The tester invitation isn't accepted - step 5.3. |
+| Blank page after adding the account, then "Invalid code" on reload | Reported since November 2026. Try a private browser window, or "Continue with Facebook" instead of Instagram. |
+| The portal says "no Instagram account" | The configuration has no Instagram account as an asset: edit it, then generate a new token. |
+| The portal says "Cannot parse access token" | Paste the whole token, with nothing around it. |
+
+## When would you need your login again?
+
+The system-user token doesn't expire. It stops working only if you remove the app from the
+portfolio, move the Instagram account to another portfolio, or Meta revokes it. The portal
+emails you if that happens; then repeat step 6 and paste the new token.
+
+Replies later than 24 hours after a message need Meta's **Human Agent** feature, which
+requires App Review. Then turn on "Use the human agent tag" in Settings > Notifications.
+
+## Older apps: API setup with Instagram login
+
+If your app still shows **API setup with Instagram login**: add the permission
+`instagram_business_content_publish` (`instagram_business_basic` and
+`instagram_business_manage_messages` are there by default), then under **Generate access tokens**
+click **Add account**, accept the tester invitation as in step 5.3, click **Generate token** and
+copy it (starts with `IGAA…`, valid 60 days). The portal renews this kind every week, so it
+doesn't expire while the portal runs.
 
 ## Good to know
 
-- No webhooks: the portal asks Instagram for new messages every couple of minutes (well
-  under Meta's limit of 2 requests a second), so nothing on the internet needs to reach
-  your network.
-- Don't use the token anywhere else, and don't share screenshots of it. Anyone with it can
-  read and send your DMs and post for you until you remove the app's access in Instagram
+- No webhooks: the portal asks Instagram for new messages every couple of minutes (well under
+  Meta's limit of 2 requests a second), so nothing on the internet needs to reach your network.
+- Treat the token like a password. Anyone with it can read and send your DMs and post for you.
+  To cut it off, remove the app from your portfolio (Business settings) or from Instagram
   (Settings > Website permissions > Apps and websites).
