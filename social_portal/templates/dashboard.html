@@ -21,7 +21,9 @@
       {% else %}
         <p class="big">@{{ settings.get('ig_username') }}</p>
         <p class="small muted">{{ settings.get('ig_account_type')|lower|replace('_', ' ') or 'professional' }} account</p>
-        {% if token_days is not none %}
+        {% if settings.get('ig_api') == 'facebook' %}
+        <p class="small">Unified login token{% if token_days is not none %} · valid {{ token_days }} more days{% else %} · doesn't expire{% endif %}</p>
+        {% elif token_days is not none %}
         <p class="small {% if token_days < 10 %}bad{% endif %}">Token renews automatically · valid {{ token_days }} more days</p>
         {% endif %}
       {% endif %}

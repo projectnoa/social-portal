@@ -45,7 +45,7 @@ Instagram a link that expires after an hour, and deletes the file once the post 
 | | |
 |---|---|
 | Instagram | A **Business or Creator** account (free switch in the app; these accounts are public) |
-| Meta | A developer account and an app with "Instagram API setup with Instagram login" – no App Review needed for your own account. [docs/meta-setup.md](docs/meta-setup.md) |
+| Meta | A free business portfolio with your Instagram account in it, and a developer app with "API setup with Unified login" (new apps) or "with Instagram login" (older apps) – no App Review needed for your own account. [docs/meta-setup.md](docs/meta-setup.md) |
 | Email | Any account with SMTP (Fastmail, Proton, iCloud, Gmail…). [docs/email-setup.md](docs/email-setup.md) |
 | Storage | An S3-compatible bucket; Cloudflare R2's free tier is plenty. [docs/storage-setup.md](docs/storage-setup.md) |
 | Proxmox | Any host; the container uses 1 core, 1 GB RAM, 16 GB disk |
@@ -91,10 +91,10 @@ away once everything works. Before you do:
 
 What still needs the password (keep it sealed, not destroyed):
 
-- **A new token.** The portal renews the token every week, so it never expires while the
-  portal runs. If the container is off for more than 60 days, or Instagram revokes the token
-  (a password change, a security check), the portal emails you and you'll need to log in to
-  the Meta App Dashboard once to generate a new one.
+- **A new token.** The Unified login token (new apps) doesn't expire; an Instagram login token
+  (older apps) is renewed by the portal every week. Either way, if Meta revokes it (a password
+  change, a security check, the app removed from your portfolio) the portal emails you and
+  you'll need to log in to the Meta App Dashboard once to generate a new one.
 - **Anything the API can't do** (below), and account problems Instagram only shows in its app
   (security checkpoints, restrictions, appeals).
 

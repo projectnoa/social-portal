@@ -74,6 +74,8 @@ async def refresh_token_if_due(portal: Portal, force: bool = False) -> bool:
     s = portal.settings
     if not s.get("ig_token") or s.get("ig_token_status") == "invalid":
         return False
+    if s.get("ig_api") == "facebook":
+        return False  # Unified login system-user tokens are renewed in the App Dashboard, if they expire at all
     t = now()
     last = max(s.get("ig_token_saved_at"), s.get("ig_token_refreshed_at"))
     expires = s.get("ig_token_expires_at")
