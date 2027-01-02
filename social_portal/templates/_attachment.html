@@ -1,0 +1,30 @@
+{# one shared item in a DM: a = the item, m = the message row, index = its position #}
+{% macro attachment(a, m, index, badges) %}
+{% set base = '/dm-media/' ~ m.rowid ~ '/' ~ index ~ '/' %}
+<figure class="att att-{{ a.type }}">
+  {% if a.has.video %}
+  <video controls preload="none" playsinline{% if a.has.thumb %} poster="{{ base }}thumb"{% endif %} src="{{ base }}video"></video>
+  {% elif a.has.thumb %}
+  <a href="{{ base }}{{ 'image' if a.has.image else 'thumb' }}" target="_blank" rel="noopener"><img src="{{ base }}thumb" alt="{{ badges.get(a.type, 'item') }}" loading="lazy"></a>
+  {% elif a.has.audio %}
+  <audio controls preload="none" src="{{ base }}audio"></audio>
+  {% elif a.type in ('image', 'sticker') and a.url and not m.media_state %}
+  <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ a.url }}" alt="photo" loading="lazy" referrerpolicy="no-referrer"></a>
+  {% endif %}
+  <figcaption>
+    <span class="badge">{{ badges.get(a.type, a.type) }}</span>
+    {% if a.owner %}<span>@{{ a.owner }}</span>{% endif %}
+    {% if a.title %}<span class="att-title">{{ a.title|truncate(180) }}</span>{% endif %}
+    {% if a.name and a.type == 'file' %}<span class="att-title">{{ a.name }}</span>{% endif %}
+    {% if a.permalink or a.url %}
+    <span class="att-links">
+      {% if a.permalink %}<a href="{{ a.permalink }}" target="_blank" rel="noopener noreferrer">Open on Instagram</a>{% endif %}
+      {% if a.url and a.url != a.permalink %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer" title="Instagram's own link - works without logging in until it expires">{{ 'Download' if a.type == 'file' else 'Original' }}</a>{% endif %}
+    </span>
+    {% endif %}
+    {% if a.type == 'unsupported' %}<span class="small">Instagram doesn't pass this to other apps (often multi-photo posts, some reels, or a shared profile). It's only visible in the Instagram app.</span>{% endif %}
+    {% if m.media_state == 'pending' %}<span class="small">keeping a copy…</span>
+    {% elif a.note and not a.has.thumb and not a.has.audio %}<span class="small">No copy kept: {{ a.note }}</span>{% endif %}
+  </figcaption>
+</figure>
+{% endmacro %}

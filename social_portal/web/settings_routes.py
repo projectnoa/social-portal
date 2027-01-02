@@ -127,8 +127,10 @@ async def save_section(request: Request, section: str, user: str = Depends(requi
                 "notify_failures": form.get("notify_failures") == "on",
                 "human_agent": form.get("human_agent") == "on",
                 "poll_interval": form.get("poll_interval") or 120,
+                "engagement_enabled": form.get("engagement_enabled") == "on",
             })
             portal.kick("dm")
+            portal.kick("engagement")
             flash(request, "Notification settings saved.")
         elif section == "digest":
             if action == "send_now":

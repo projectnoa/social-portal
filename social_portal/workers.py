@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from . import activity, digest, dm, posts, replies
+from . import activity, digest, dm, dm_media, engagement, posts, replies
 from .core import NotConnected, Portal
 from .instagram import GraphError
 from .timeutil import fmt, now
@@ -54,6 +54,23 @@ async def _dm_failed(portal: Portal, message: str) -> None:
                            f"The portal hasn't been able to check your Instagram inbox since "
                            f"{fmt(s.get('dm_failing_since'), portal.tz)}.\n\nLast error: {message}",
                            link="/", cooldown_hours=12)
+
+
+async def engagement_job(portal: Portal) -> None:
+    s = portal.settings
+    if not s.get("engagement_enabled") or not s.get("ig_token") or s.get("ig_token_status") == "invalid":
+        return
+    try:
+        await engagement.check(portal)
+    except GraphError as exc:
+        if exc.token_invalid:
+            await portal.mark_token_invalid(exc)
+            return
+        if not s.get("engagement_last_error"):
+            portal.record("likes", f"Couldn't read likes and comments: {exc}", "warn")
+        s.set("engagement_last_error", str(exc))
+    except NotConnected:
+        return
 
 
 async def notify_job(portal: Portal) -> None:
@@ -126,6 +143,7 @@ async def maintenance_job(portal: Portal) -> None:
     await refresh_token_if_due(portal)
     await snapshot_stats(portal)
     await asyncio.to_thread(posts.cleanup_files, portal)
+    await asyncio.to_thread(dm_media.prune_videos, portal)
     if portal.storage_configured():
         await posts.cleanup_bucket(portal)
     activity.prune(portal.db)
@@ -144,6 +162,7 @@ class Workers:
             asyncio.create_task(self._loop("replies", lambda: p.settings.get("poll_interval"), replies_job, delay=12)),
             asyncio.create_task(self._loop("publish", lambda: 20, publish_job, delay=8, startup=posts.recover)),
             asyncio.create_task(self._loop("digest", lambda: 60, digest_job, delay=30)),
+            asyncio.create_task(self._loop("engagement", lambda: engagement.CHECK_EVERY, engagement_job, delay=45)),
             asyncio.create_task(self._loop("cleanup", lambda: 3600, maintenance_job, delay=60)),
         ]
 

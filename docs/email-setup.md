@@ -53,6 +53,10 @@ first, then your provider's log (Brevo: Transactional > Logs) for delivered / bl
 - **What the email shows** (Settings > Notifications): the start of the message (default),
   the whole message, or only who wrote. Choose "only who wrote" if you'd rather keep message
   text out of your mailbox.
+- **Shared photos, posts, reels and stories** appear in the email as small pictures (embedded
+  in the email, so they show even away from home), with a link to the original: "Open on
+  Instagram" for your own posts, otherwise Instagram's own link, which works without logging in
+  until it expires. "Only who wrote" leaves the pictures out too.
 - Links in the emails point to the portal's address (Settings > General), so they open when
   you're at home or connected to your home network (e.g. through a VPN).
 - If sending fails the portal waits 10 minutes before trying again and nothing is lost:
@@ -77,6 +81,10 @@ provider's own IMAP account for this.
   your answer above the quoted text, send. You get a confirmation in the same thread (or a note
   saying why it wasn't sent - for example after Instagram's 24-hour window).
 - Reply **`#seen`** to mark the conversation as seen instead of answering.
+- Write **`#end`** after your answer - on its own line or at the end of the last line - and
+  nothing from there down is sent, so your email signature never reaches Instagram. Tip: add
+  `#end` as the first line of your signature itself (or of a signature you use for the
+  portal's emails) and you never have to type it. `#endless` or `#ending` don't count.
 - Only the text is sent; quoted text, signatures like "Sent from my iPhone" and attachments are
   dropped. Up to 5 Instagram messages (about 5,000 characters) per email.
 - Replies to the summary email aren't matched - reply to a conversation's own email.

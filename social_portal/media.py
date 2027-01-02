@@ -1,8 +1,11 @@
 """Checks and light preparation of uploaded media so Instagram accepts it.
 
 Images are converted to sRGB JPEG (Instagram's API only takes JPEG), turned upright, scaled
-down to 1440 px wide and kept under 8 MB. Videos are never re-encoded - they are checked
-(codec, length, size) and remuxed so the index sits at the start of the file ("faststart").
+down to 1440 px wide and kept under 8 MB. The portal never crops: feed photos outside
+Instagram's shapes (4:5 to 1.91:1) are refused, and the new-post page makes you choose the
+crop in its editor before uploading. Tiny images are scaled up to Instagram's minimum width.
+Videos are never re-encoded - they are checked (codec, length, size) and remuxed so the index
+sits at the start of the file ("faststart").
 """
 
 from __future__ import annotations
@@ -141,13 +144,17 @@ def prepare_image(src: Path, dst: Path, purpose: str) -> MediaInfo:
     im = ImageOps.exif_transpose(im)
     im = _to_srgb(im)
     width, height = im.size
-    if width < IMAGE_MIN_WIDTH:
-        raise MediaError(f"the image is {width} px wide; Instagram needs at least {IMAGE_MIN_WIDTH} px")
     ratio = width / height
     if purpose == "feed" and not (FEED_RATIO_MIN - RATIO_TOLERANCE <= ratio <= FEED_RATIO_MAX + RATIO_TOLERANCE):
         raise MediaError(
-            f"the image is {ratio_label(width, height)} ({width}x{height}); feed photos must be between "
-            "4:5 (portrait) and 1.91:1 (landscape) - crop it first")
+            f"the image is {ratio_label(width, height)} ({width}x{height}); Instagram only takes feed photos "
+            "between 4:5 (portrait) and 1.91:1 (landscape) - choose the crop with Edit on the new-post page")
+    if width < IMAGE_MIN_WIDTH:
+        new_height = max(1, round(height * IMAGE_MIN_WIDTH / width))
+        im = im.resize((IMAGE_MIN_WIDTH, new_height), Image.Resampling.LANCZOS)
+        warnings.append(f"only {width} px wide, scaled up to {IMAGE_MIN_WIDTH} px (Instagram's minimum) - "
+                        "it will look soft")
+        width, height = im.size
     if purpose in ("story", "cover") and abs(ratio - 9 / 16) > 0.02:
         warnings.append(f"{ratio_label(width, height)} image: Instagram crops {purpose} images to 9:16")
     if width > IMAGE_MAX_WIDTH:
@@ -163,6 +170,27 @@ def prepare_image(src: Path, dst: Path, purpose: str) -> MediaInfo:
     else:
         raise MediaError("couldn't get the image under 8 MB - export a smaller version")
     return MediaInfo("image", dst, "image/jpeg", width, height, dst.stat().st_size, warnings=warnings)
+
+
+EDITABLE_MAX_SIDE = 2560
+
+
+def editable_copy(data: bytes, max_side: int = EDITABLE_MAX_SIDE) -> bytes:
+    """A JPEG the browser's editor can open (for HEIC photos, which most browsers can't show):
+    upright, sRGB, at most max_side px. Only used for editing - nothing is stored."""
+    _register_heif()
+    from PIL import Image, ImageOps
+
+    try:
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except Exception as exc:
+        raise MediaError("this file isn't an image the portal can read (JPEG, PNG, HEIC, WebP...)") from exc
+    im = _to_srgb(ImageOps.exif_transpose(im))
+    im.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=90)
+    return out.getvalue()
 
 
 def probe(path: Path) -> dict:

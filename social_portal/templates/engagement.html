@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Likes & comments · Social portal{% endblock %}
+{% from "_comment.html" import reply_box %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Likes &amp; comments</h1>
+    <form method="post" action="/engagement/check">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <button type="submit" class="secondary small">Check now</button>
+    </form>
+  </div>
+  {% if not settings.get('engagement_enabled') %}
+  <div class="flash warn">Following likes and comments is turned off (Settings &gt; Notifications).</div>
+  {% elif not settings.get('engagement_started_at') %}
+  <p class="muted">Nothing checked yet. The portal reads the likes and comments of your {{ posts|length or 25 }} newest posts every half hour{% if not settings.get('ig_token') %} once Instagram is connected{% endif %}.</p>
+  {% endif %}
+  {% if settings.get('engagement_comments') == 'no_permission' %}
+  <div class="flash warn">Comment text and names can't be read: the access token lacks the <code>instagram_manage_comments</code> permission. Only the counts are shown. To add it, see "Likes and comments" in <code>docs/meta-setup.md</code>, then paste the new token in <a href="/settings#instagram">Settings</a>.</div>
+  {% endif %}
+  {% if settings.get('engagement_last_error') %}<div class="flash error">Last check failed: {{ settings.get('engagement_last_error') }}</div>{% endif %}
+  {% if week %}
+  <div class="grid engagement-stats">
+    <div class="stat"><p class="big">{{ week.likes }} <span class="unit">new likes</span></p><p class="small muted">last 7 days</p></div>
+    <div class="stat"><p class="big">{{ week.comments }} <span class="unit">new comments</span></p><p class="small muted">last 7 days</p></div>
+    <div class="stat"><p class="small muted">Last checked {{ settings.get('engagement_last_ok_at')|ago }}.<br>Instagram only shares how many people liked a post, not who.</p></div>
+  </div>
+  {% endif %}
+</section>
+
+<div class="columns">
+  <section class="card">
+    <h2>Your newest posts</h2>
+    {% if posts %}
+    <ul class="posts">
+      {% for p in posts %}
+      <li>
+        <a href="/engagement/{{ p.id }}">
+          {% if p.thumb %}<img src="/engagement/{{ p.id }}/thumb" alt="" loading="lazy" class="thumb">{% else %}<span class="thumb empty"></span>{% endif %}
+          <span class="body">
+            <strong>{{ short(p.caption, 60) }}</strong>
+            <span class="muted small">{{ p.posted_at|dt('%d %b %Y') }}{% if p.product_type == 'REELS' %} · reel{% elif p.media_type == 'CAROUSEL_ALBUM' %} · carousel{% endif %}</span>
+          </span>
+          <span class="when counts">
+            <span title="likes">&#9829; {{ p.like_count if p.like_count is not none else '-' }}</span>
+            <span title="comments">&#128172; {{ p.comments_count if p.comments_count is not none else '-' }}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No posts yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Latest comments</h2>
+    {% if comments %}
+    <ul class="list comments">
+      {% for c in comments %}
+      <li>
+        <div><strong>@{{ c.username or 'someone' }}</strong> <span class="muted small">{{ 'replied' if c.parent_id else 'commented' }} on <a href="/engagement/{{ c.media_id }}#c{{ c.parent_id or c.id }}">{{ short(c.caption, 40) }}</a> · {{ c.created_at|ago }}</span></div>
+        <div class="comment-text{% if c.hidden %} muted{% endif %}">{{ c.text }}{% if c.hidden %} <span class="small">(hidden)</span>{% endif %}</div>
+        {% if c.id in answered %}<div class="small muted">You replied</div>{% endif %}
+        {% if not c.hidden and settings.get('engagement_comments') != 'no_permission' %}
+        <div class="comment-actions">{{ reply_box(c, c.media_id, csrf_token, back='overview', mention=c.username if c.parent_id else '') }}</div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% elif settings.get('engagement_comments') == 'no_permission' %}
+    <p class="muted">Not available without the comments permission.</p>
+    {% else %}
+    <p class="muted">No comments yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

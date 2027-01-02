@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}@{{ conv.peer_username or 'conversation' }} · Social portal{% endblock %}
+{% from "_attachment.html" import attachment %}
 {% block content %}
 <section class="card">
   <div class="card-head">
@@ -18,15 +19,7 @@
     <li class="msg {{ m.direction }}">
       <div class="bubble">
         {% if m.text %}<p class="text">{{ m.text }}</p>{% endif %}
-        {% for a in item.attachments %}
-          {% if a.type == 'image' and a.url %}
-            <a href="{{ a.url }}" target="_blank" rel="noopener noreferrer"><img src="{{ a.url }}" alt="photo" loading="lazy" referrerpolicy="no-referrer"></a>
-          {% elif a.url %}
-            <p class="attachment"><a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ labels.get(a.type, a.type) }}</a></p>
-          {% else %}
-            <p class="attachment muted">[{{ labels.get(a.type, a.type) }}]</p>
-          {% endif %}
-        {% endfor %}
+        {% for a in item.attachments %}{{ attachment(a, m, loop.index0, badges) }}{% endfor %}
         {% if not m.text and not item.attachments %}<p class="muted">[empty message]</p>{% endif %}
       </div>
       <span class="meta">{{ m.created_at|dt }}{% if m.source == 'portal' %} · sent from the portal{% elif m.source == 'email' %} · sent by email{% endif %}</span>

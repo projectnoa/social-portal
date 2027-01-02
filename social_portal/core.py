@@ -50,6 +50,7 @@ class Portal:
         self.ig_min_interval = 0.55
         self.worker_start_delay = 1.0   # multiplier for the jobs' start-up delays
         self.s3_client = None
+        self.http_transport = None      # downloads from Instagram's CDN
         self.smtp_send: Callable[..., None] = mailer.send
         if not self.settings.get("digest_last_sent_at"):
             # the first summary covers the time since installation
@@ -152,12 +153,14 @@ class Portal:
             # Unified Login system-user tokens normally never expire (0 = no known expiry)
             "ig_token_expires_at": t + 60 * 86400 if mode == "instagram" else 0,
             "ig_token_status": "ok", "ig_token_error": "",
+            "engagement_comments": "",  # a new token may carry the comments permission
         })
         if previous_user and previous_user != user_id:
             self.settings.set("dm_initial_sync_done", False)
         kind = "Unified login token" if mode == "facebook" else "Instagram login token"
         self.record("instagram", f"Connected to @{info.get('username')} ({kind})")
         self.kick("dm")
+        self.kick("engagement")
         return info
 
     async def mark_token_invalid(self, err: GraphError) -> None:
@@ -201,14 +204,22 @@ class Portal:
         return text, html
 
     async def send_email(self, subject: str, template: str, headers: dict[str, str] | None = None,
-                         **context: Any) -> None:
+                         images: list[tuple[str, Path]] | None = None, **context: Any) -> None:
+        """images: (content id, JPEG file) pairs shown in the HTML as <img src="cid:...">."""
         cfg = mailer.SmtpSettings.from_settings(self.settings)
         text, html = self.render_email(template, **context)
+        inline = []
+        for cid, path in images or []:
+            try:
+                inline.append((cid, path.read_bytes()))
+            except OSError:
+                pass
         # marks the mail as automatic: out-of-office replies stay quiet, and the reply reader
         # never mistakes the portal's own mail for an answer
         all_headers = {"Auto-Submitted": "auto-generated", "X-Social-Portal": __version__, **(headers or {})}
         try:
-            await asyncio.to_thread(self.smtp_send, cfg, subject, text, html, headers=all_headers)
+            await asyncio.to_thread(self.smtp_send, cfg, subject, text, html, headers=all_headers,
+                                    images=inline)
         except mailer.MailError as exc:
             self.settings.update({"email_last_error": str(exc), "email_last_error_at": now()})
             self.record("email", f"Couldn't send \"{subject}\": {exc}", "error", "/settings#email")

@@ -39,7 +39,9 @@ class SmtpSettings:
 
 
 def build_message(cfg: SmtpSettings, subject: str, text: str, html: str | None = None,
-                  headers: dict[str, str] | None = None) -> EmailMessage:
+                  headers: dict[str, str] | None = None,
+                  images: list[tuple[str, bytes]] | None = None) -> EmailMessage:
+    """images: (content id, JPEG bytes) shown in the HTML part as <img src="cid:...">."""
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = cfg.mail_from
@@ -54,15 +56,19 @@ def build_message(cfg: SmtpSettings, subject: str, text: str, html: str | None =
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
+        html_part = msg.get_payload()[-1]
+        for cid, data in images or []:
+            html_part.add_related(data, maintype="image", subtype="jpeg", cid=f"<{cid}>",
+                                  filename=f"{cid}.jpg", disposition="inline")
     return msg
 
 
 def send(cfg: SmtpSettings, subject: str, text: str, html: str | None = None, timeout: float = 30,
-         headers: dict[str, str] | None = None) -> None:
+         headers: dict[str, str] | None = None, images: list[tuple[str, bytes]] | None = None) -> None:
     """Blocking; call it from a thread."""
     if not cfg.configured:
         raise MailError("email isn't set up - fill in Settings > Email")
-    msg = build_message(cfg, subject, text, html, headers)
+    msg = build_message(cfg, subject, text, html, headers, images)
     context = ssl.create_default_context()
     try:
         if cfg.security == "ssl":

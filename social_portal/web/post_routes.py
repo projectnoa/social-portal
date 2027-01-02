@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from starlette.datastructures import UploadFile
 
 from .. import media, posts
@@ -18,6 +19,7 @@ from .deps import check_csrf, flash, portal_of, redirect, render, require_user
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+EDITABLE_MAX_BYTES = 80 * 1024 * 1024
 TABS = {
     "upcoming": ("Upcoming", ("scheduled", "publishing"), "scheduled_at ASC"),
     "drafts": ("Drafts", ("draft",), "updated_at DESC"),
@@ -78,6 +80,24 @@ def _save_upload(upload: UploadFile, folder: Path) -> Path:
                 raise posts.PostError(f"{upload.filename} is larger than 1 GB")
             out.write(chunk)
     return target
+
+
+@router.post("/posts/editable", dependencies=[Depends(check_csrf)])
+async def editable_copy(request: Request, user: str = Depends(require_user)):
+    """A JPEG copy of a photo the browser can't open itself (HEIC), so it can be cropped and edited."""
+    form = await request.form()
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        raise HTTPException(400, "No file was sent.")
+    data = await upload.read(EDITABLE_MAX_BYTES + 1)
+    await upload.close()
+    if len(data) > EDITABLE_MAX_BYTES:
+        raise HTTPException(400, "That photo is too large to edit here.")
+    try:
+        jpeg = await asyncio.to_thread(media.editable_copy, data)
+    except media.MediaError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/posts/new", dependencies=[Depends(check_csrf)])

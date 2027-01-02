@@ -118,6 +118,54 @@ MIGRATIONS: list[str] = [
         detail          TEXT
     );
     """,
+    # 3: copies of what people share in DMs; likes and comments on your posts
+    """
+    ALTER TABLE messages ADD COLUMN media_state TEXT;   -- pending | done | failed
+    ALTER TABLE messages ADD COLUMN media_tries INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX messages_media_pending ON messages(created_at) WHERE media_state = 'pending';
+
+    CREATE TABLE ig_media (
+        id             TEXT PRIMARY KEY,
+        caption        TEXT NOT NULL DEFAULT '',
+        media_type     TEXT,
+        product_type   TEXT,
+        permalink      TEXT,
+        posted_at      INTEGER,
+        like_count     INTEGER,
+        comments_count INTEGER,
+        likes_logged   INTEGER,              -- like count at the last activity log entry
+        comments_seen  INTEGER,              -- comment count when the comments were last read
+        picture_url    TEXT,
+        thumb          TEXT,                 -- file name of the kept preview
+        first_seen_at  INTEGER NOT NULL,
+        updated_at     INTEGER NOT NULL
+    );
+    CREATE INDEX ig_media_by_time ON ig_media(posted_at);
+
+    CREATE TABLE media_daily (
+        media_id       TEXT NOT NULL REFERENCES ig_media(id) ON DELETE CASCADE,
+        day            TEXT NOT NULL,
+        like_count     INTEGER,
+        comments_count INTEGER,
+        PRIMARY KEY (media_id, day)
+    );
+
+    CREATE TABLE comments (
+        id          TEXT PRIMARY KEY,
+        media_id    TEXT NOT NULL REFERENCES ig_media(id) ON DELETE CASCADE,
+        parent_id   TEXT,
+        username    TEXT,
+        text        TEXT NOT NULL DEFAULT '',
+        created_at  INTEGER NOT NULL,
+        detected_at INTEGER NOT NULL,
+        like_count  INTEGER,
+        hidden      INTEGER NOT NULL DEFAULT 0,
+        mine        INTEGER NOT NULL DEFAULT 0,  -- written by this account
+        initial     INTEGER NOT NULL DEFAULT 0   -- already there when tracking started
+    );
+    CREATE INDEX comments_by_time ON comments(created_at);
+    CREATE INDEX comments_by_media ON comments(media_id, created_at);
+    """,
 ]
 
 

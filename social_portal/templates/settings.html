@@ -162,6 +162,8 @@
         {% endfor %}
       </select>
     </label>
+    <label class="check"><input type="checkbox" name="engagement_enabled" {% if settings.get('engagement_enabled') %}checked{% endif %}> Follow likes and comments on my newest posts
+      <span class="muted small">- shown under Likes &amp; comments, in the activity log and in the summary email</span></label>
     <label class="check"><input type="checkbox" name="notify_failures" {% if settings.get('notify_failures') %}checked{% endif %}> Email me when something breaks (a post fails, the token stops working, checks keep failing)</label>
     <label class="check"><input type="checkbox" name="human_agent" {% if settings.get('human_agent') %}checked{% endif %}>
       Use the human agent tag (replies up to 7 days later) <span class="muted small">- only works after Meta approves the Human Agent feature for your app</span></label>

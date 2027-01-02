@@ -73,6 +73,13 @@ def cmd_status(_args) -> int:
     print(f"  email            : {'configured' if portal.email_configured() else 'not set up'}"
           + (f" (last error: {s.get('email_last_error')})" if s.get("email_last_error") else ""))
     print(f"  storage          : {'configured' if portal.storage_configured() else 'not set up'}")
+    if s.get("engagement_enabled"):
+        comments = {"ok": "comments readable", "no_permission": "counts only - token lacks instagram_manage_comments",
+                    "": "comments not read yet"}[s.get("engagement_comments")]
+        print(f"  likes & comments : last checked {ago(s.get('engagement_last_ok_at'))}, {comments}"
+              + (f" (failing: {s.get('engagement_last_error')})" if s.get("engagement_last_error") else ""))
+    else:
+        print("  likes & comments : off")
     counts = portal.db.query("SELECT status, COUNT(*) AS n FROM posts GROUP BY status")
     print("  posts            : " + (", ".join(f"{r['n']} {r['status']}" for r in counts) or "none"))
     return 0

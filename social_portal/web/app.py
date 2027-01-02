@@ -18,10 +18,11 @@ from ..core import STATIC_DIR, TEMPLATES_DIR, Portal
 from ..security import LoginThrottle
 from ..timeutil import ago, until
 from ..workers import Workers
-from . import auth, inbox, pages, post_routes, settings_routes
+from . import auth, engagement_routes, inbox, pages, post_routes, settings_routes
 from .deps import LoginRequired, SetupRequired, context_processor, redirect, render
 
-CSP = ("default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; style-src 'self'; "
+# blob: lets the new-post page preview and edit the chosen photos without uploading them first
+CSP = ("default-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; style-src 'self'; "
        "script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
@@ -91,6 +92,6 @@ def create_app(config: Config | None = None, portal: Portal | None = None) -> Fa
         return render(request, "error.html", status_code=exc.status_code,
                       title=titles.get(exc.status_code, "Error"), detail=exc.detail)
 
-    for module in (auth, pages, inbox, post_routes, settings_routes):
+    for module in (auth, pages, inbox, post_routes, engagement_routes, settings_routes):
         app.include_router(module.router)
     return app

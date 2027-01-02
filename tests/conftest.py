@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import itertools
 import json
+import re
 import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -37,6 +39,12 @@ class FakeGraph:
         self.fail_next: dict[str, dict] = {}            # route key -> error body (once)
         self.calls: list[tuple[str, str, dict]] = []
         self.refresh_expires_in = 5183944
+        self.reject_fields: set[str] = set()            # message fields this "API version" doesn't know
+        self.own_media: dict[str, dict] = {}             # media id -> fields (the account's posts)
+        self.comments: dict[str, list[dict]] = {}        # media id -> comments, newest first
+        self.comments_forbidden = False
+        self.comment_posts: list[tuple[str, str, str]] = []   # (kind, target id, message)
+        self.hidden: dict[str, bool] = {}
         self._ids = itertools.count(1)
 
     # helpers for tests
@@ -106,6 +114,28 @@ class FakeGraph:
             self.sent.append(body)
             return httpx.Response(200, json={"recipient_id": body["recipient"]["id"],
                                              "message_id": f"m_sent_{len(self.sent)}"})
+        if request.method == "POST" and len(parts) == 2 and parts[1] in ("replies", "comments"):
+            if self.comments_forbidden:
+                return self._error(403, 10, "(#10) Application does not have permission for this action")
+            self.comment_posts.append((parts[1], parts[0], body.get("message", "")))
+            return httpx.Response(200, json={"id": f"new_{len(self.comment_posts)}"})
+        if request.method == "POST" and len(parts) == 1 and "hide" in body:
+            if self.comments_forbidden:
+                return self._error(403, 10, "(#10) Application does not have permission for this action")
+            self.hidden[parts[0]] = bool(body["hide"])
+            return httpx.Response(200, json={"success": True})
+        if len(parts) == 2 and parts[1] == "children" and parts[0] in self.own_media:
+            return httpx.Response(200, json={"data": self.own_media[parts[0]].get("_children", [])[:1]})
+        if len(parts) == 2 and parts[1] == "comments" and parts[0] in self.own_media:
+            if self.comments_forbidden:
+                return self._error(403, 10, "(#10) Application does not have permission for this action")
+            items = self.comments.get(parts[0], [])
+            start = int(params.get("after", "0") or 0)
+            page = items[start:start + int(params.get("limit", 50))]
+            body = {"data": [dict(c) for c in page]}
+            if start + len(page) < len(items):
+                body["paging"] = {"cursors": {"after": str(start + len(page))}, "next": "https://next"}
+            return httpx.Response(200, json=body)
         if parts[:1] != ["@account"] and len(parts) == 2:
             return self._error(400, 100, f"Unsupported request on {parts[0]}")
         if len(parts) == 2 and parts[1] == "media" and request.method == "POST":
@@ -123,7 +153,8 @@ class FakeGraph:
         if len(parts) == 2 and parts[1] == "media":
             data = [{"id": f"media_{c}", "caption": self.containers[c].get("caption", ""),
                      "permalink": f"https://www.instagram.com/p/{c}/"} for c in reversed(self.published)]
-            return httpx.Response(200, json={"data": data})
+            data += sorted(self.own_media.values(), key=lambda m: m.get("timestamp", ""), reverse=True)
+            return httpx.Response(200, json={"data": data[: int(params.get("limit", 25))]})
         if len(parts) == 1:
             obj = parts[0]
             if obj in self.conversations:
@@ -133,7 +164,16 @@ class FakeGraph:
             if obj in self.messages:
                 if self.reject_extended_fields and "attachments" in fields:
                     return self._error(400, 100, "(#100) Tried accessing nonexisting field (attachments)")
+                for name in sorted(self.reject_fields):
+                    if re.search(r"[{,]" + name + r"[,}]", fields):
+                        return self._error(400, 100, f"(#100) Tried accessing nonexisting field ({name}) "
+                                                     "on node type (Message)")
                 return httpx.Response(200, json=self.messages[obj])
+            if obj in self.own_media:
+                return httpx.Response(200, json=self.own_media[obj])
+            if obj.isdigit():
+                return self._error(400, 100, f"Unsupported get request. Object with ID '{obj}' does not exist, "
+                                             "cannot be loaded due to missing permissions")
             if obj in self.containers:
                 script = self.status_script.get(obj) or ["FINISHED"]
                 status = script.pop(0) if len(script) > 1 else script[0]
@@ -147,6 +187,38 @@ def _iso(ts: int) -> str:
     from datetime import datetime, timezone
 
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+
+def jpeg_bytes(size=(800, 1000), color=(30, 120, 200)) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, color).save(out, "JPEG")
+    return out.getvalue()
+
+
+class FakeCDN:
+    """Instagram's media servers: url -> (status, content type, body) or a redirect."""
+
+    def __init__(self):
+        self.files: dict[str, tuple[int, str, bytes]] = {}
+        self.redirects: dict[str, str] = {}
+        self.requests: list[str] = []
+
+    def add(self, url: str, body: bytes, content_type: str = "image/jpeg", status: int = 200) -> str:
+        self.files[url] = (status, content_type, body)
+        return url
+
+    def transport(self) -> httpx.MockTransport:
+        return httpx.MockTransport(self.handle)
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        self.requests.append(url)
+        if url in self.redirects:
+            return httpx.Response(302, headers={"location": self.redirects[url]})
+        if url not in self.files:
+            return httpx.Response(404, text="not found")
+        status, ctype, body = self.files[url]
+        return httpx.Response(status, headers={"content-type": ctype}, content=body)
 
 
 class FakeS3:
@@ -175,13 +247,13 @@ class FakeSMTP:
         self.sent: list[dict] = []
         self.fail = False
 
-    def __call__(self, cfg, subject, text, html=None, timeout=30, headers=None):
+    def __call__(self, cfg, subject, text, html=None, timeout=30, headers=None, images=None):
         from social_portal.mailer import MailError
 
         if self.fail:
             raise MailError("SMTPAuthenticationError: bad password")
         self.sent.append({"to": cfg.mail_to, "subject": subject, "text": text, "html": html,
-                          "headers": dict(headers or {})})
+                          "headers": dict(headers or {}), "images": list(images or [])})
 
 
 @pytest.fixture
@@ -195,14 +267,20 @@ def s3():
 
 
 @pytest.fixture
+def cdn():
+    return FakeCDN()
+
+
+@pytest.fixture
 def smtp():
     return FakeSMTP()
 
 
 @pytest.fixture
-def portal(tmp_path, graph, s3, smtp):
+def portal(tmp_path, graph, s3, smtp, cdn):
     p = Portal(Config(data_dir=tmp_path / "data", workers=False))
     p.ig_transport = graph.transport()
+    p.http_transport = cdn.transport()
     p.ig_min_interval = 0
     p.s3_client = s3
     p.smtp_send = smtp

@@ -56,6 +56,26 @@ def test_strip_quoted(body, expected):
     assert replies.strip_quoted(body) == expected
 
 
+@pytest.mark.parametrize("body, expected", [
+    ("Yes, still available!\n#end\nJuan Reyes\nJuan Reyes Photography | www.example.com\n+1 555 0100\n",
+     "Yes, still available!"),
+    ("See you Saturday #end\nJuan\n", "See you Saturday"),
+    ("Sure thing.\n\n#END\n\nBest,\nJuan\n\nOn Wed ... wrote:\n> hi\n", "Sure thing."),
+    ("Line one\nLine two\n  #end  \nsig", "Line one\nLine two"),
+    ("#seen\n#end\nJuan Reyes Photography", "#seen"),
+    ("This is #endless fun, #ending soon\n-- \nJuan", "This is #endless fun, #ending soon"),
+    ("Only the quote has it\n\n> #end\n> old", "Only the quote has it"),
+])
+def test_end_marker_cuts_the_signature(body, expected):
+    assert replies.strip_quoted(body) == expected
+
+
+def test_end_marker_in_an_html_reply():
+    html = ('<div>Thanks! Shipping Monday.</div><div>#end</div><div><b>Juan Reyes</b><br>'
+            '<a href="https://example.com">example.com</a></div><div class="gmail_quote">On ... wrote:</div>')
+    assert replies.strip_quoted(replies.html_to_text(html)) == "Thanks! Shipping Monday."
+
+
 def test_html_only_reply_skips_the_quote():
     html = ('<div dir="ltr">Great, <b>thanks</b>!<br>See you</div><br><div class="gmail_quote">'
             '<div>On Wed ... wrote:</div><blockquote>##- Reply above this line</blockquote></div>')
@@ -115,6 +135,21 @@ def test_reply_by_email_is_sent_to_instagram(portal, graph, smtp, chat):
     # the same email seen again (e.g. after a restart) does nothing
     assert run(replies.handle_message(portal, reply_email(chat, "Yes it is!"))) == "duplicate"
     assert len(graph.sent) == 1
+
+
+def test_reply_with_end_marker_leaves_the_signature_out(portal, graph, smtp, chat):
+    body = ("Yes it is! Pick-up Saturday 11-4.\n#end\nJuan Reyes\nJuan Reyes Photography\nwww.example.com\n\n"
+            "On Wed, Dec 31 Social portal wrote:\n> ##- Reply above this line\n")
+    assert run(replies.handle_message(portal, reply_email(chat, body))) == "sent"
+    assert graph.sent[0]["message"]["text"] == "Yes it is! Pick-up Saturday 11-4."
+
+
+def test_dm_email_explains_end_marker(portal, graph, smtp, chat):
+    graph.add_message("c_1", "m_2", ALICE, SHOP, "Hello?", now() - 30)
+    run(dm.poll(portal))
+    run(dm.send_new_message_emails(portal))
+    mail = smtp.sent[-1]
+    assert "#end" in mail["text"] and "<strong>#end</strong>" in mail["html"]
 
 
 def test_token_in_the_quoted_body_is_enough(portal, graph, chat):

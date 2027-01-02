@@ -154,8 +154,6 @@ def test_create_post_rejects_bad_input(portal, image_file, video_file):
     configure(portal)
     with pytest.raises(posts.PostError, match="exactly one video"):
         new_post(portal, "reel", [image_file()])
-    with pytest.raises(posts.PostError, match="4:5"):
-        new_post(portal, "image", [image_file(size=(1080, 1920))])
     with pytest.raises(posts.PostError, match="past"):
         new_post(portal, "image", [image_file()], scheduled_at=now() - 3600)
     with pytest.raises(posts.PostError, match="collaborators"):
@@ -163,6 +161,13 @@ def test_create_post_rejects_bad_input(portal, image_file, video_file):
     assert portal.db.scalar("SELECT COUNT(*) FROM posts") == 0
     staging = portal.config.uploads_dir / "staging"
     assert not staging.exists() or not any(staging.iterdir())
+
+
+def test_wrong_shape_is_refused_not_cropped(portal, image_file):
+    configure(portal)
+    with pytest.raises(posts.PostError, match="4:5"):
+        new_post(portal, "image", [image_file("tall.png", size=(1080, 1920))], status="draft", scheduled_at=None)
+    assert portal.db.scalar("SELECT COUNT(*) FROM posts") == 0
 
 
 def test_edit_reorder_and_delete(portal, image_file):
