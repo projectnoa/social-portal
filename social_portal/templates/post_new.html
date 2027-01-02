@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}New post · Social portal{% endblock %}
+{% block scripts %}<script src="/static/editor.js?v={{ version }}" defer></script>{% endblock %}
 {% block content %}
 <section class="card">
   <h1>New post</h1>
@@ -26,17 +27,19 @@
 
     <label>Files
       <input type="file" name="files" multiple required accept="image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime" data-file-input>
-      <small>Upload them already edited. Images become JPEG (sRGB, up to 1440 px wide); videos are checked but not re-encoded.
-        For a carousel, select the files in the order they should appear.</small>
+      <small>After choosing photos, use <strong>Edit</strong> to crop, straighten, add a filter or text. Photos in a shape
+        Instagram would reject or cut off have to be cropped first - you see exactly what will be posted. Videos are checked but not re-encoded.</small>
     </label>
     <div class="file-list" data-file-list></div>
+    <p class="crop-gate hidden" data-crop-gate role="status"></p>
     <noscript><label>Alt text (for screen readers; one line per image, in order)<input name="alt_text"></label></noscript>
 
     <div data-kinds="reel" class="stack">
       <label><span>Cover image <span class="muted">(optional)</span></span>
-        <input type="file" name="cover" accept="image/jpeg,image/png,image/webp,image/heic">
+        <input type="file" name="cover" accept="image/jpeg,image/png,image/webp,image/heic" data-cover-input>
         <small>Shown in the Reels tab, 9:16. Without one, Instagram uses a frame from the video.</small>
       </label>
+      <div class="file-actions" data-cover-edit></div>
       <label><span>Cover frame <span class="muted">(optional, if no cover image)</span></span>
         <input type="number" name="thumb_offset" step="0.1" min="0" value="{{ form.thumb_offset }}" placeholder="seconds into the video">
       </label>

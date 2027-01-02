@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import __version__, activity, digest
+from .. import __version__, activity, digest, engagement
 from ..dm import needs_reply, reply_window
 from ..posts import thumb_path
 from ..timeutil import now
@@ -55,6 +55,7 @@ async def dashboard(request: Request, user: str = Depends(require_user)):
         request, "dashboard.html",
         checklist=_checklist(portal), waiting=waiting, upcoming=upcoming, counts=counts,
         published_week=published_week, events=activity.recent(db, limit=12),
+        engagement_week=engagement.summary(portal, t - 7 * 86400, t),
         next_digest=digest.next_due(s, portal.tz), digest_schedule=digest.describe(s),
         token_days=int((s.get("ig_token_expires_at") - t) / 86400) if s.get("ig_token_expires_at") else None,
         now=t,

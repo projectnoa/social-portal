@@ -10,7 +10,15 @@
   {% for m in g.messages %}
   <p style="margin:0 0 8px;"><span style="color:#77778a;font-size:13px;">{{ m.at|dt('%a %H:%M') }}</span><br>
     {% if m.text %}<span style="white-space:pre-wrap;">{{ m.text }}</span>{% elif mode == 'none' %}<span style="color:#77778a;">(open the portal to read it)</span>{% endif %}
-    {% if m.extra %}<span style="color:#77778a;">{{ m.extra }}</span>{% endif %}</p>
+    {% if m.extra and (mode == 'none' or not m.shared) %}<span style="color:#77778a;">{{ m.extra }}</span>{% endif %}</p>
+  {% if mode != 'none' %}
+  {% for it in m.shared %}
+  <div style="margin:0 0 12px;">
+    {% if it.cid %}<img src="cid:{{ it.cid }}" alt="{{ it.label }}" width="240" style="display:block;width:240px;max-width:100%;height:auto;border-radius:8px;margin:0 0 4px;">{% endif %}
+    <span style="font-size:13px;color:#55556a;"><strong>{{ it.label }}</strong>{% if it.title %} · {{ it.title|truncate(140) }}{% endif %}{% if it.link %} · <a href="{{ it.link }}" style="color:#5b4bdb;">{{ it.link_label }}</a>{% endif %}</span>
+  </div>
+  {% endfor %}
+  {% endif %}
   {% endfor %}
   {% if g.closes_at %}<p style="margin:8px 0 0;font-size:13px;color:#77778a;">Reply before {{ g.closes_at|dt }}</p>{% endif %}
   {% if g.url %}<p style="margin:12px 0 0;"><a href="{{ g.url }}" style="display:inline-block;background:#5b4bdb;color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px;font-size:14px;">Reply in the portal</a></p>{% endif %}

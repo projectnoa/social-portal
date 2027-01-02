@@ -10,7 +10,7 @@ import json
 import logging
 import re
 
-from . import threads
+from . import dm_media, threads
 from .instagram import GraphError, InstagramClient
 from .mailer import MailError
 from .timeutil import now, parse_graph_time
@@ -23,6 +23,7 @@ REPLY_MAX_BYTES = 1000               # Send API limit per message (UTF-8)
 MAX_MESSAGES = 20                    # the API only returns details of the 20 newest per conversation
 INITIAL_MESSAGES = 10                # how many recent messages per conversation the first check imports
 PREVIEW_CHARS = 200
+EMAIL_PICTURES = 6                   # previews embedded in one email
 
 
 class ReplyError(Exception):
@@ -112,40 +113,93 @@ def _web_url(value) -> str | None:
     return None
 
 
+def _is_instagram_page(url: str | None) -> bool:
+    """A post/reel page on instagram.com (as opposed to a CDN link to the picture itself)."""
+    return bool(url) and url.lower().split("?")[0].startswith(("https://www.instagram.com/", "https://instagram.com/"))
+
+
+SHARE_TYPES = {"post": "post", "ig_post": "post", "share": "post", "reel": "reel", "ig_reel": "reel",
+               "story": "story_mention", "ig_story": "story_mention", "story_mention": "story_mention",
+               "image": "image", "video": "video", "audio": "audio", "file": "file"}
+
+
+def _numeric(value) -> str | None:
+    text = str(value or "")
+    return text if text.isdigit() else None
+
+
 def extract_attachments(msg: dict) -> list[dict]:
+    """What a message carries besides text: photos, videos, voice messages, files, shared posts
+    and reels, and stories. Each item: type, url (original), preview (picture to show), and for
+    shared posts title, media_id and permalink when known."""
     found: list[dict] = []
     for item in ((msg.get("attachments") or {}).get("data") or []):
         if not isinstance(item, dict):
             continue
-        for key, kind in (("image_data", "image"), ("video_data", "video"), ("audio_data", "audio")):
-            data = item.get(key)
-            if isinstance(data, dict) and (data.get("url") or data.get("preview_url")):
-                found.append({"type": kind, "url": data.get("url") or data.get("preview_url")})
-                break
+        image, video, audio = item.get("image_data"), item.get("video_data"), item.get("audio_data")
+        if isinstance(video, dict) and (video.get("url") or video.get("preview_url")):
+            found.append({"type": "video", "url": video.get("url"), "preview": video.get("preview_url")})
+        elif isinstance(image, dict) and (image.get("url") or image.get("preview_url")):
+            kind = "sticker" if image.get("render_as_sticker") else "image"
+            found.append({"type": kind, "url": image.get("animated_gif_url") or image.get("url"),
+                          "preview": image.get("preview_url") or image.get("url")})
+        elif isinstance(audio, dict) and audio.get("url"):
+            found.append({"type": "audio", "url": audio.get("url")})
         else:
-            url = item.get("file_url") or item.get("url") or (item.get("payload") or {}).get("url")
-            if url:
-                found.append({"type": item.get("type") or "file", "url": url, "name": item.get("name")})
+            payload = item.get("payload") if isinstance(item.get("payload"), dict) else {}
+            kind = SHARE_TYPES.get(str(item.get("type") or ""), "file")
+            mime = str(item.get("mime_type") or "")
+            if kind == "file" and mime.startswith(("image/", "video/", "audio/")):
+                kind = mime.split("/")[0]
+            url = item.get("file_url") or item.get("url") or payload.get("url")
+            if url or payload:
+                found.append({"type": kind, "url": url, "name": item.get("name"),
+                              "title": payload.get("title"),
+                              "media_id": _numeric(payload.get("ig_post_media_id") or payload.get("reel_video_id"))})
     for item in ((msg.get("shares") or {}).get("data") or []):
-        if isinstance(item, dict) and (item.get("link") or item.get("url")):
-            found.append({"type": "share", "url": item.get("link") or item.get("url")})
+        if not isinstance(item, dict):
+            continue
+        url = item.get("link") or item.get("url")
+        if not url and not item.get("name") and not _numeric(item.get("id")):
+            continue
+        kind = SHARE_TYPES.get(str(item.get("type") or "post"), "post")
+        if kind in ("image", "video", "audio", "file"):
+            kind = "post"
+        found.append({"type": "share" if not item.get("type") else kind, "url": url,
+                      "title": item.get("name") or item.get("description"), "media_id": _numeric(item.get("id"))})
     story = msg.get("story")
     if isinstance(story, dict):
         for key, kind in (("mention", "story_mention"), ("reply_to", "story_reply")):
             if isinstance(story.get(key), dict):
-                found.append({"type": kind, "url": story[key].get("link")})
+                found.append({"type": kind, "url": story[key].get("link") or story[key].get("url")})
     if msg.get("is_unsupported"):
         found.append({"type": "unsupported", "url": None})
+
+    result: list[dict] = []
+    seen: set[str] = set()
     for item in found:
         item["url"] = _web_url(item.get("url"))
-    return found
+        preview = _web_url(item.get("preview")) or (item["url"] if item["type"] not in ("file", "audio") else None)
+        if _is_instagram_page(item["url"]):
+            item["permalink"], preview = item["url"], None
+        item["preview"] = preview
+        key = item["url"] or item.get("media_id") or ""
+        if key and key in seen:
+            continue  # the same post listed as attachment and as share
+        seen.add(key)
+        result.append({k: v for k, v in item.items() if v not in (None, "") or k == "url"})
+    return result
 
 
 ATTACHMENT_LABELS = {
-    "image": "photo", "video": "video", "audio": "voice message", "file": "file", "share": "shared post",
+    "image": "photo", "video": "video", "audio": "voice message", "file": "file", "sticker": "sticker",
+    "share": "shared post", "post": "shared post", "reel": "shared reel",
     "story_mention": "mentioned you in their story", "story_reply": "replied to your story",
     "unsupported": "something the API can't show (open Instagram on a computer to see it)",
 }
+BADGES = {"image": "Photo", "video": "Video", "audio": "Voice message", "file": "File", "sticker": "Sticker",
+          "share": "Post", "post": "Post", "reel": "Reel", "story_mention": "Story mention",
+          "story_reply": "Story reply", "unsupported": "Not available"}
 
 
 def snippet(text: str, attachments: list[dict], length: int = 120) -> str:
@@ -202,6 +256,7 @@ async def poll(portal) -> int:
             continue
         new_inbound += await _sync_conversation(portal, client, conv_id, updated, my_id, my_username, initial)
 
+    await dm_media.cache_pending(portal)
     t = now()
     if initial:
         settings.set("dm_initial_sync_done", True)
@@ -246,11 +301,12 @@ async def _sync_conversation(portal, client: InstagramClient, conv_id: str, upda
         with db.transaction():
             db.execute(
                 "INSERT OR IGNORE INTO messages (id, conversation_id, direction, sender_id, sender_username, "
-                "text, attachments, created_at, detected_at, notified, source) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'instagram')",
+                "text, attachments, created_at, detected_at, notified, source, media_state) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'instagram', ?)",
                 (message_id, conv_id, "out" if outgoing else "in", str(sender.get("id") or ""),
                  sender.get("username") or "", text, json.dumps(attachments), created, now(),
-                 1 if outgoing else (2 if initial else 0)),
+                 1 if outgoing else (2 if initial else 0),
+                 "pending" if dm_media.needs_caching(attachments) else None),
             )
             column = "last_outbound_at" if outgoing else "last_inbound_at"
             db.execute(
@@ -346,7 +402,7 @@ def _preview(text: str, mode: str) -> str:
 async def send_new_message_emails(portal) -> int:
     """Email about messages found since the last email. Returns how many were included."""
     db, settings = portal.db, portal.settings
-    waiting = db.query("SELECT * FROM messages WHERE notified = 0 AND direction = 'in' ORDER BY created_at")
+    waiting = db.query("SELECT rowid, * FROM messages WHERE notified = 0 AND direction = 'in' ORDER BY created_at")
     if not waiting:
         return 0
     if not settings.get("notify_new_dm") or not portal.email_configured():
@@ -364,13 +420,14 @@ async def send_new_message_emails(portal) -> int:
         group = groups.setdefault(m["conversation_id"], {
             "username": (conv["peer_username"] if conv else None) or m["sender_username"] or "someone",
             "messages": [], "ids": [], "url": portal.link(f"/inbox/{m['conversation_id']}"),
-            "closes_at": reply_window(conv, human_agent)["closes_at"] if conv else None,
+            "closes_at": reply_window(conv, human_agent)["closes_at"] if conv else None, "images": [],
         })
         attachments = json.loads(m["attachments"] or "[]")
         group["ids"].append(m["id"])
         group["messages"].append({
             "at": m["created_at"], "text": _preview(m["text"], mode),
             "extra": snippet("", attachments) if attachments else "",
+            "shared": _email_items(portal, m, attachments, group["images"], mode),
         })
     emailed = 0
     for conversation_id, group in groups.items():
@@ -378,14 +435,32 @@ async def send_new_message_emails(portal) -> int:
         try:
             await portal.send_email(f"Instagram DM from @{group['username']}", "new_messages",
                                     headers=threads.thread_headers(portal, conversation_id),
-                                    groups=[group], count=len(group["messages"]), mode=mode,
-                                    **threads.email_context(portal, conversation_id))
+                                    images=group["images"], groups=[group], count=len(group["messages"]),
+                                    mode=mode, **threads.email_context(portal, conversation_id))
         except MailError:
             break
         db.execute(f"UPDATE messages SET notified = 1 WHERE id IN ({','.join('?' * len(group['ids']))})",
                    group["ids"])
         emailed += len(group["ids"])
     return emailed
+
+
+def _email_items(portal, message, attachments: list[dict], images: list, mode: str) -> list[dict]:
+    """Shared items for the email: a label, a link that works outside the home network when
+    there is one, and a picture (embedded in the email) unless previews are turned off."""
+    pictures = dict(dm_media.inline_images(portal, attachments, EMAIL_PICTURES - len(images))) \
+        if mode != "none" else {}
+    items = []
+    for index, item in enumerate(attachments):
+        entry = {"label": BADGES.get(item.get("type"), "Item"), "title": item.get("title") or "",
+                 "link": item.get("permalink") or item.get("url"),
+                 "link_label": "Open on Instagram" if item.get("permalink") else "Open the original",
+                 "cid": None}
+        if index in pictures:
+            entry["cid"] = f"dm{message['rowid']}x{index}"
+            images.append((entry["cid"], pictures[index]))
+        items.append(entry)
+    return items
 
 
 async def send_reminders(portal) -> int:

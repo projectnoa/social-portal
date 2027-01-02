@@ -23,6 +23,7 @@ DEFAULTS: dict[str, Any] = {
     "notify_delay": 60,            # wait this long so a burst of messages becomes one email
     "reminder_hours": 4,           # remind this long before the reply window closes (0 = off)
     "notify_failures": True,       # email when posting fails, the token breaks, checks keep failing
+    "engagement_enabled": True,    # follow likes and comments on the newest posts
     # summary email
     "digest_frequency": "weekly",  # off | daily | weekly | biweekly | monthly
     "digest_weekday": 0,           # 0 = Monday
@@ -84,6 +85,12 @@ DEFAULTS: dict[str, Any] = {
     "imap_last_ok_at": 0,
     "imap_last_error": "",
     "imap_failing_since": 0,
+    "engagement_started_at": 0,
+    "engagement_last_ok_at": 0,
+    "engagement_last_error": "",
+    "engagement_comments": "",     # "" not known yet | ok | no_permission
+    "engagement_comments_checked_at": 0,
+    "engagement_likes_logged_at": 0,
     "alerts_sent": {},
 }
 
@@ -95,6 +102,7 @@ CHOICES: dict[str, tuple[str, ...]] = {
     "smtp_security": ("starttls", "ssl", "none"),
     "ig_api": ("instagram", "facebook"),
     "imap_security": ("ssl", "starttls"),
+    "engagement_comments": ("", "ok", "no_permission"),
 }
 
 LIMITS: dict[str, tuple[int, int]] = {

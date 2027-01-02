@@ -1,0 +1,24 @@
+{# comment actions: reply box and hide/unhide. c = comment row, media_id = post #}
+{% macro reply_box(c, media_id, csrf_token, back='', draft='', draft_for='', comment_max=2200, mention='') %}
+<details class="reply-box"{% if draft_for == c.id %} open{% endif %}>
+  <summary>Reply</summary>
+  <form method="post" action="/engagement/{{ media_id }}/reply" class="comment-form">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="comment_id" value="{{ c.id }}">
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    <textarea name="text" rows="2" maxlength="{{ comment_max }}" required aria-label="Reply to @{{ c.username or 'someone' }}">{% if draft_for == c.id %}{{ draft }}{% elif mention %}@{{ mention }} {% endif %}</textarea>
+    <button type="submit" class="small">Send</button>
+  </form>
+</details>
+{% endmacro %}
+
+{% macro hide_button(c, media_id, csrf_token) %}
+{% if not c.mine %}
+<form method="post" action="/engagement/{{ media_id }}/hide" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="comment_id" value="{{ c.id }}">
+  <input type="hidden" name="hide" value="{{ '0' if c.hidden else '1' }}">
+  <button type="submit" class="link small" title="{{ 'Show it to everyone again' if c.hidden else 'Only the writer will still see it' }}">{{ 'Unhide' if c.hidden else 'Hide' }}</button>
+</form>
+{% endif %}
+{% endmacro %}

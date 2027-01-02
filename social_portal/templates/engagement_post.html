@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_comment.html" import reply_box, hide_button %}
+{% block title %}Likes & comments · Social portal{% endblock %}
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1><a href="/engagement" class="back" aria-label="Back">&larr;</a> Post from {{ post.posted_at|dt('%d %b %Y') }}</h1>
+    <span class="row">
+      {% if portal_post %}<a href="/posts/{{ portal_post }}" class="button secondary small">In the portal</a>{% endif %}
+      {% if post.permalink %}<a href="{{ post.permalink }}" class="button secondary small" target="_blank" rel="noopener noreferrer">Open on Instagram</a>{% endif %}
+    </span>
+  </div>
+  <div class="post-summary">
+    {% if post.thumb %}<img src="/engagement/{{ post.id }}/thumb" alt="" class="post-picture">{% endif %}
+    <div>
+      <p class="big">&#9829; {{ post.like_count if post.like_count is not none else '-' }} <span class="unit">likes</span> · &#128172; {{ post.comments_count if post.comments_count is not none else '-' }} <span class="unit">comments</span></p>
+      {% if post.caption %}<p class="caption">{{ post.caption }}</p>{% endif %}
+      {% if history|length > 1 %}
+      <details class="small"><summary>Day by day</summary>
+        <table class="history">
+          <tr><th>Day</th><th>Likes</th><th>Comments</th></tr>
+          {% for h in history %}<tr><td>{{ h.day }}</td><td>{{ h.like_count if h.like_count is not none else '-' }}</td><td>{{ h.comments_count if h.comments_count is not none else '-' }}</td></tr>{% endfor %}
+        </table>
+      </details>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="card" id="comments">
+  <h2>Comments</h2>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  {% set can_answer = settings.get('engagement_comments') != 'no_permission' %}
+  {% if error and draft and not can_answer %}
+  <p class="small">Your text, not sent:</p>
+  <p class="comment-text draft-text">{{ draft }}</p>
+  {% endif %}
+  {% if not can_answer %}
+  <div class="flash warn">Reading and answering comments needs the <code>instagram_manage_comments</code> permission on the access token - see "Likes and comments" in <code>docs/meta-setup.md</code>.</div>
+  {% endif %}
+  {% if top %}
+  <ul class="list comments">
+    {% for c in top %}
+    <li id="c{{ c.id }}">
+      <div><strong>@{{ c.username or 'someone' }}</strong> <span class="muted small">{{ c.created_at|dt }}{% if c.like_count %} · &#9829; {{ c.like_count }}{% endif %}{% if c.mine %} · you{% endif %}{% if c.hidden %} · hidden{% endif %}</span></div>
+      <div class="comment-text{% if c.hidden %} muted{% endif %}">{{ c.text }}</div>
+      {% for r in replies.get(c.id, []) %}
+      <div class="comment-reply" id="c{{ r.id }}">
+        <strong>@{{ r.username or 'someone' }}</strong> <span class="muted small">{{ r.created_at|dt }}{% if r.mine %} · you{% endif %}{% if r.hidden %} · hidden{% endif %}</span>
+        {% if can_answer %}{{ hide_button(r, post.id, csrf_token) }}{% endif %}<br>
+        <span class="comment-text{% if r.hidden %} muted{% endif %}">{{ r.text }}</span>
+        {% if can_answer and not r.mine and not c.hidden %}<div class="comment-actions">{{ reply_box(r, post.id, csrf_token, draft=draft, draft_for=draft_for, comment_max=comment_max, mention=r.username) }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      {% if can_answer %}
+      <div class="comment-actions">
+        {% if not c.hidden %}{{ reply_box(c, post.id, csrf_token, draft=draft, draft_for=draft_for, comment_max=comment_max) }}{% else %}<span class="small muted">Hidden comments can't be answered.</span>{% endif %}
+        {{ hide_button(c, post.id, csrf_token) }}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No comments{% if post.comments_count and can_answer %} read yet - they appear after the next check{% endif %}.</p>
+  {% endif %}
+  {% if can_answer %}
+  <form method="post" action="/engagement/{{ post.id }}/comment" class="comment-form new-comment">
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <label for="new-comment" class="small">Add a comment to this post</label>
+    <textarea id="new-comment" name="text" rows="2" maxlength="{{ comment_max }}" required>{% if draft_for == 'new' %}{{ draft }}{% endif %}</textarea>
+    <div class="row"><button type="submit" class="small">Post comment</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

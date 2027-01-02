@@ -13,6 +13,7 @@ and content publishing.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from typing import Any
 
@@ -34,7 +35,19 @@ TRANSIENT_SUBCODES = frozenset({2207001, 2207003, 2207008, 2207027, 2207051})
 RATE_LIMIT_CODES = frozenset({4, 17, 32, 613})
 
 MESSAGE_FIELDS_BASIC = "id,created_time,from,to,message"
-MESSAGE_FIELDS_EXTENDED = MESSAGE_FIELDS_BASIC + ",attachments,shares,story,is_unsupported"
+# Extra message fields. Shares only return data when their sub-fields are named. If an API
+# version doesn't know one of these, the client drops it and asks again (see message()).
+MESSAGE_SUBFIELDS: dict[str, tuple[str, ...]] = {
+    "attachments": ("id", "name", "mime_type", "file_url", "image_data", "video_data"),
+    "shares": ("id", "name", "description", "link", "type", "url"),
+    "story": (),
+    "is_unsupported": (),
+}
+_NONEXISTING_FIELD = re.compile(r"nonexisting field \((\w+)\)", re.IGNORECASE)
+
+MEDIA_FIELDS = ("id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,"
+                "like_count,comments_count")
+COMMENT_FIELDS = "id,text,timestamp,username,like_count,hidden"
 
 
 class GraphError(Exception):
@@ -97,6 +110,7 @@ class InstagramClient:
         self.ig_id = ig_id or "me"
         self.min_interval = min_interval
         self.extended_message_fields = True
+        self.message_fields = {name: list(sub) for name, sub in MESSAGE_SUBFIELDS.items()}
         self._lock = asyncio.Lock()
         self._last_call = 0.0
         self._http = httpx.AsyncClient(
@@ -181,14 +195,38 @@ class InstagramClient:
         data = await self._request("GET", conversation_id, params={"fields": "messages"})
         return list(((data.get("messages") or {}).get("data")) or [])
 
+    def message_field_list(self) -> str:
+        parts = [MESSAGE_FIELDS_BASIC]
+        for name, sub in self.message_fields.items():
+            parts.append(f"{name}{{{','.join(sub)}}}" if sub else name)
+        return ",".join(parts)
+
+    def _drop_message_field(self, error: str) -> bool:
+        """Forget a field the API says doesn't exist. False if the error names none we asked for."""
+        match = _NONEXISTING_FIELD.search(error)
+        if not match:
+            return False
+        name, dropped = match.group(1), False
+        if name in self.message_fields:
+            del self.message_fields[name]
+            dropped = True
+        for sub in self.message_fields.values():
+            if name in sub:
+                sub.remove(name)
+                dropped = True
+        return dropped
+
     async def message(self, message_id: str) -> dict:
-        if self.extended_message_fields:
+        for _attempt in range(12):
+            if not self.extended_message_fields or not self.message_fields:
+                break
             try:
-                return await self._request("GET", message_id, params={"fields": MESSAGE_FIELDS_EXTENDED})
+                return await self._request("GET", message_id, params={"fields": self.message_field_list()})
             except GraphError as exc:
                 if exc.code != 100 or "field" not in exc.message.lower():
                     raise
-                self.extended_message_fields = False  # this API version doesn't know some fields
+                if not self._drop_message_field(exc.message):
+                    self.extended_message_fields = False  # this API version refuses the extra fields
         return await self._request("GET", message_id, params={"fields": MESSAGE_FIELDS_BASIC})
 
     async def send_text(self, recipient_id: str, text: str, *, human_agent: bool = False) -> str:
@@ -215,6 +253,55 @@ class InstagramClient:
     async def media(self, media_id: str) -> dict:
         return await self._request("GET", media_id, params={
             "fields": "id,permalink,media_type,media_product_type,timestamp"})
+
+    async def media_details(self, media_id: str) -> dict:
+        """Link, type and picture of a post - only works for media this account can read (its own)."""
+        return await self._request("GET", media_id, params={
+            "fields": "id,permalink,media_type,media_product_type,caption,thumbnail_url,media_url,username"})
+
+    async def media_with_counts(self, limit: int = 25) -> list[dict]:
+        """The account's newest posts with their like and comment counts."""
+        data = await self._request("GET", f"{self.ig_id}/media", params={"fields": MEDIA_FIELDS,
+                                                                        "limit": str(limit)})
+        return [m for m in (data.get("data") or []) if isinstance(m, dict) and m.get("id")]
+
+    async def first_child(self, media_id: str) -> dict:
+        """The first photo or video of a carousel (its picture stands for the whole post)."""
+        data = await self._request("GET", f"{media_id}/children", params={
+            "fields": "id,media_type,media_url,thumbnail_url", "limit": "1"})
+        return next(iter(data.get("data") or []), {})
+
+    async def comments(self, media_id: str, max_pages: int = 4) -> list[dict]:
+        """Comments on a post, replies included (flattened, with parent_id). Newest first, up to
+        50 per page. Needs instagram_manage_comments (instagram_business_manage_comments)."""
+        found: list[dict] = []
+        params = {"fields": f"{COMMENT_FIELDS},replies{{{COMMENT_FIELDS}}}", "limit": "50"}
+        for _page in range(max_pages):
+            data = await self._request("GET", f"{media_id}/comments", params=params)
+            for item in data.get("data") or []:
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                replies = (item.pop("replies", None) or {}).get("data") or []
+                found.append(item)
+                found.extend(r | {"parent_id": item["id"]} for r in replies if isinstance(r, dict) and r.get("id"))
+            paging = data.get("paging") or {}
+            after = (paging.get("cursors") or {}).get("after")
+            if not paging.get("next") or not after:
+                break
+            params = params | {"after": after}
+        return found
+
+    async def reply_to_comment(self, comment_id: str, message: str) -> str:
+        """Replies go on top-level comments; Instagram adds replies to a reply to its top-level comment."""
+        data = await self._request("POST", f"{comment_id}/replies", json={"message": message})
+        return str(data.get("id") or "")
+
+    async def comment_on_media(self, media_id: str, message: str) -> str:
+        data = await self._request("POST", f"{media_id}/comments", json={"message": message})
+        return str(data.get("id") or "")
+
+    async def hide_comment(self, comment_id: str, hide: bool) -> None:
+        await self._request("POST", comment_id, json={"hide": hide})
 
     async def recent_media(self, limit: int = 5) -> list[dict]:
         data = await self._request("GET", f"{self.ig_id}/media", params={

@@ -33,6 +33,9 @@ log = logging.getLogger("social_portal")
 
 MARKER_RE = re.compile(r"^[>\s]*#+-?\s*Reply above this line", re.IGNORECASE)
 SEEN_COMMANDS = {"#seen", "/seen", "#visto", "/visto"}
+# "#end" (on its own line or at the end of your text): nothing from there down is sent - put it
+# above your signature. Not matched inside words or longer tags (#endless, #ending).
+END_RE = re.compile(r"(?<![\w#])#end(?![\w-])", re.IGNORECASE)
 MAX_PARTS = 5          # longest reply accepted, in Instagram messages of 1000 bytes
 FAILING_ALERT_AFTER = 3600
 
@@ -149,11 +152,15 @@ def html_to_text(html: str) -> str:
 
 
 def strip_quoted(text: str) -> str:
-    """The new part of a reply: everything above the quoted original and the signature."""
+    """The new part of a reply: everything above #end, the quoted original and the signature."""
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     kept: list[str] = []
     for line in lines:
         stripped = line.strip()
+        end = END_RE.search(line)
+        if end and not stripped.startswith(">"):
+            kept.append(line[: end.start()])
+            break
         if MARKER_RE.match(line) or TOKEN_RE.search(line) and stripped.lower().startswith(("ref", "> ref")):
             break
         if stripped.startswith(">"):

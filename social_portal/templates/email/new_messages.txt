@@ -4,6 +4,13 @@
 @{{ g.username }}
 {% for m in g.messages %}
   {{ m.at|dt('%a %H:%M') }}  {{ m.text or ('(open the portal to read it)' if mode == 'none' and not m.extra else '') }}{{ (' ' if m.text else '') ~ m.extra if m.extra else '' }}
+{% if mode != 'none' %}
+{% for it in m.shared %}
+{% if it.title or it.link %}
+    {{ it.label }}{{ ': ' ~ it.title|truncate(140) if it.title else '' }}{{ '\n    ' ~ it.link if it.link else '' }}
+{% endif %}
+{% endfor %}
+{% endif %}
 {% endfor %}
 {% if g.closes_at %}
   Reply before {{ g.closes_at|dt }}.

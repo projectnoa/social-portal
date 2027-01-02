@@ -49,8 +49,10 @@ The app stays in **Development** mode. That's fine: it only serves your own acco
 1. Under **1. Configure your app**, click **Create new configuration**.
 2. Keep the defaults in "Confirm login configuration details": access token type
    **System-user access token**, expiration **Never**.
-3. Check the permissions include **`instagram_basic`**, **`instagram_content_publish`** and
-   **`instagram_manage_messages`** (edit the configuration if one is missing).
+3. Check the permissions include **`instagram_basic`**, **`instagram_content_publish`**,
+   **`instagram_manage_messages`** and **`instagram_manage_comments`** (edit the configuration if
+   one is missing). The last one lets the portal read comments; without it you only see how
+   many there are.
 4. **Create from template**.
 
 ## 5. Add your account as a tester
@@ -93,11 +95,32 @@ emails you if that happens; then repeat step 6 and paste the new token.
 Replies later than 24 hours after a message need Meta's **Human Agent** feature, which
 requires App Review. Then turn on "Use the human agent tag" in Settings > Notifications.
 
+## Likes and comments (added in 0.4.0)
+
+The portal follows the likes and comments on your newest posts. Like counts work with the
+token you already have. To read the **comments themselves** (text and who wrote them), and to
+**reply**, comment and hide comments from the portal, the token needs one more permission - if
+you set up the portal before 0.4.0, add it like this:
+
+1. App Dashboard > **Use cases** > **Customize** next to the Instagram use case > **API setup
+   with Unified login**.
+2. Under **1. Configure your app**, edit your configuration and add **`instagram_manage_comments`**.
+3. Under **2. Generate access tokens**, click **Generate token** again (step 6 above) and copy
+   the new token.
+4. Portal > **Settings > Instagram** > paste it > **Save and check**. The next check (or
+   **Likes & comments > Check now**) reads the comments.
+
+Older apps with "API setup with Instagram login": add `instagram_business_manage_comments`
+instead, then generate and paste a new token the same way.
+
+This needs your Instagram or Facebook login, so do it before you lock the password away.
+Instagram never shares *who* liked a post through the API - only how many.
+
 ## Older apps: API setup with Instagram login
 
-If your app still shows **API setup with Instagram login**: add the permission
-`instagram_business_content_publish` (`instagram_business_basic` and
-`instagram_business_manage_messages` are there by default), then under **Generate access tokens**
+If your app still shows **API setup with Instagram login**: add the permissions
+`instagram_business_content_publish` and `instagram_business_manage_comments`
+(`instagram_business_basic` and `instagram_business_manage_messages` are there by default), then under **Generate access tokens**
 click **Add account**, accept the tester invitation as in step 5.3, click **Generate token** and
 copy it (starts with `IGAA…`, valid 60 days). The portal renews this kind every week, so it
 doesn't expire while the portal runs.

@@ -43,6 +43,33 @@
 {% endfor %}
 {% endif %}
 
+{% if engagement %}
+{{ heading('Likes and comments') }}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+  <td style="padding:10px;background:#f7f7fa;border-radius:10px;text-align:center;width:50%;"><div style="font-size:22px;font-weight:700;">{{ engagement.likes }}</div><div style="font-size:12px;color:#77778a;">new likes</div></td>
+  <td style="width:8px;"></td>
+  <td style="padding:10px;background:#f7f7fa;border-radius:10px;text-align:center;width:50%;"><div style="font-size:22px;font-weight:700;">{{ engagement.comments }}</div><div style="font-size:12px;color:#77778a;">new comments</div></td>
+</tr></table>
+{% if engagement.posts %}
+<p style="margin:12px 0 6px;font-weight:600;">Posts that got the most</p>
+{% for p in engagement.posts %}
+<p style="margin:0 0 6px;">{% if p.permalink %}<a href="{{ p.permalink }}" style="color:#5b4bdb;">{{ p.caption }}</a>{% else %}{{ p.caption }}{% endif %}
+  <span style="color:#77778a;font-size:13px;">· +{{ p.likes }} like{{ 's' if p.likes != 1 }}{% if p.comments %} · +{{ p.comments }} comment{{ 's' if p.comments != 1 }}{% endif %}{% if p.total_likes is not none %} · {{ p.total_likes }} likes in all{% endif %}</span></p>
+{% endfor %}
+{% endif %}
+{% if engagement.latest %}
+<p style="margin:12px 0 6px;font-weight:600;">Latest comments</p>
+{% for c in engagement.latest %}
+<p style="margin:0 0 8px;"><strong>@{{ c.username }}</strong> <span style="color:#77778a;font-size:13px;">{{ 'replied' if c.reply else 'commented' }} on {% if c.permalink %}<a href="{{ c.permalink }}" style="color:#77778a;">{{ c.caption }}</a>{% else %}{{ c.caption }}{% endif %} · {{ c.at|dt('%a %d %b') }}</span><br>
+  <span style="color:#33334a;font-size:14px;">{{ c.text }}</span>{% if c.reply_url %} <a href="{{ c.reply_url }}" style="color:#5b4bdb;font-size:13px;">Reply</a>{% endif %}</p>
+{% endfor %}
+{% endif %}
+{% if engagement.permission_missing %}
+<p style="margin:8px 0 0;font-size:13px;color:#77778a;">Comment text and names need the instagram_manage_comments permission on the access token (see docs/meta-setup.md); until then only the counts are shown.</p>
+{% endif %}
+<p style="margin:8px 0 0;font-size:12px;color:#77778a;">Instagram only shares how many people liked a post, not who.{% if engagement.page_url %} <a href="{{ engagement.page_url }}" style="color:#77778a;">All likes and comments</a>{% endif %}</p>
+{% endif %}
+
 {% if followers %}
 {{ heading('Account') }}
 <p style="margin:0;"><strong>{{ followers.now }}</strong> followers{% if followers.change is not none %} <span style="color:{{ '#1b7f3b' if followers.change >= 0 else '#b3261e' }};">({{ '%+d'|format(followers.change) }})</span>{% endif %}{% if followers.posts is not none %} · {{ followers.posts }} posts{% endif %}</p>

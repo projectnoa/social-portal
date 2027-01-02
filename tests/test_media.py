@@ -19,11 +19,17 @@ def test_large_image_is_scaled_to_1440(image_file, tmp_path):
     assert info.size <= media.IMAGE_MAX_BYTES
 
 
-def test_feed_ratio_is_enforced(image_file, tmp_path):
-    with pytest.raises(media.MediaError, match="4:5"):
+def test_feed_shapes_are_refused_never_cropped(image_file, tmp_path):
+    with pytest.raises(media.MediaError, match="choose the crop with Edit"):
         media.prepare_image(image_file(size=(1080, 1920)), tmp_path / "out.jpg", "feed")
-    with pytest.raises(media.MediaError, match="320"):
-        media.prepare_image(image_file(size=(200, 200)), tmp_path / "out.jpg", "feed")
+    with pytest.raises(media.MediaError, match="3.00:1"):
+        media.prepare_image(image_file("wide.png", size=(3000, 1000)), tmp_path / "wide.jpg", "feed")
+    edge = media.prepare_image(image_file("edge.png", size=(1080, 1350)), tmp_path / "edge.jpg", "feed")
+    assert (edge.width, edge.height) == (1080, 1350)
+    tiny = media.prepare_image(image_file("tiny.png", size=(200, 200)), tmp_path / "tiny.jpg", "feed")
+    assert (tiny.width, tiny.height) == (320, 320) and "scaled up" in tiny.warnings[0]
+    fine = media.prepare_image(image_file("ok.png", size=(1080, 1080)), tmp_path / "ok.jpg", "feed")
+    assert not fine.warnings
     # stories take 9:16, with a warning for other shapes
     assert not media.prepare_image(image_file(size=(1080, 1920)), tmp_path / "s.jpg", "story").warnings
     assert media.prepare_image(image_file(size=(1080, 1080)), tmp_path / "s2.jpg", "story").warnings

@@ -48,6 +48,20 @@
     {% if counts.get('failed') %}<p class="small bad"><a href="/posts?tab=failed">{{ counts.get('failed') }} failed</a></p>{% endif %}
   </section>
 
+  {% if settings.get('engagement_enabled') %}
+  <section class="card stat">
+    <h2>Likes &amp; comments</h2>
+    {% if engagement_week %}
+    <p class="big">{{ engagement_week.likes }} <span class="unit">new likes</span></p>
+    <p class="small">{{ engagement_week.comments }} new comment{{ 's' if engagement_week.comments != 1 }} in the last 7 days{% if engagement_week.latest %} · latest: <strong>@{{ engagement_week.latest[0].username }}</strong> "{{ engagement_week.latest[0].text|truncate(60) }}"{% endif %}</p>
+    <p class="small"><a href="/engagement">See all</a></p>
+    {% else %}
+    <p class="big muted">Not checked yet</p>
+    <p class="small muted">Read every half hour once Instagram is connected.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <section class="card stat">
     <h2>Emails</h2>
     {% if portal.email_configured() %}

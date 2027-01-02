@@ -34,6 +34,26 @@ POSTS
   - {{ p.label }} #{{ p.id }}: {{ p.last_error }}
 {% endfor %}
 {% endif %}
+{% if engagement %}
+
+LIKES AND COMMENTS
+  {{ engagement.likes }} new like{{ 's' if engagement.likes != 1 else '' }}, {{ engagement.comments }} new comment{{ 's' if engagement.comments != 1 else '' }}
+{% if engagement.posts %}
+  Posts that got the most:
+{% for p in engagement.posts %}
+  - {{ p.caption }}: +{{ p.likes }} like{{ 's' if p.likes != 1 else '' }}{{ (', +%d comments'|format(p.comments)) if p.comments else '' }}{{ (' (%d in all)'|format(p.total_likes)) if p.total_likes is not none else '' }}{{ ('  ' ~ p.permalink) if p.permalink else '' }}
+{% endfor %}
+{% endif %}
+{% if engagement.latest %}
+  Latest comments:
+{% for c in engagement.latest %}
+  - @{{ c.username }} on {{ c.caption }} ({{ c.at|dt('%a %d %b') }}): {{ c.text }}
+{% endfor %}
+{% endif %}
+{% if engagement.permission_missing %}
+  Comment text needs the instagram_manage_comments permission (see docs/meta-setup.md).
+{% endif %}
+{% endif %}
 {% if followers %}
 
 ACCOUNT

@@ -60,8 +60,20 @@ def test_login_logout_and_csrf(client, portal):
 def test_security_headers(client, portal):
     set_up(client, portal)
     r = client.get("/")
-    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    csp = r.headers["content-security-policy"]
+    assert "frame-ancestors 'none'" in csp and "script-src 'self';" in csp
+    assert "img-src 'self' data: blob: https:" in csp       # local previews of chosen photos
     assert r.headers["x-frame-options"] == "DENY" and r.headers["cache-control"] == "no-store"
+
+
+def test_new_post_page_loads_the_editor(client, portal):
+    set_up(client, portal)
+    page = client.get("/posts/new").text
+    assert '<script src="/static/editor.js' in page and "data-cover-input" in page
+    assert page.index("/static/editor.js") < page.index("/static/app.js")   # deferred scripts run in order
+    script = client.get("/static/editor.js")
+    assert script.status_code == 200 and "window.PhotoEditor" in script.text
+    assert '<script src="/static/editor.js' not in client.get("/").text
 
 
 def test_connect_instagram_and_settings(client, portal, graph):
@@ -129,11 +141,11 @@ def test_new_post_upload_and_edit(client, portal, image_file):
                                                f"alt_{media_id}": "red square"})
     assert "Moved to drafts" in r.text
     assert portal.db.scalar("SELECT status FROM posts WHERE id = ?", (post_id,)) == "draft"
-    # wrong shape: friendly error, nothing stored
+    # wrong shape (the browser normally stops this first): refused, nothing cropped or stored
     with open(image_file("tall.png", size=(1080, 1920)), "rb") as fh:
         r = client.post("/posts/new", data={"csrf": csrf, "kind": "image", "when": "draft"},
                         files=[("files", ("tall.png", fh, "image/png"))])
-    assert r.status_code == 400 and "4:5" in r.text
+    assert r.status_code == 400 and "choose the crop with Edit" in r.text
     assert portal.db.scalar("SELECT COUNT(*) FROM posts") == 1
     r = client.post(f"/posts/{post_id}", data={"csrf": csrf, "action": "delete"}, follow_redirects=False)
     assert r.status_code == 303 and portal.db.scalar("SELECT COUNT(*) FROM posts") == 0
@@ -240,3 +252,23 @@ def test_answer_by_email_settings(client, portal, monkeypatch):
     r = client.post("/settings/replies", data={"csrf": csrf, "replies_enabled": "on", "imap_port": "993",
                                                "imap_security": "ssl", "imap_folder": "INBOX"})
     assert "Sender verification is off" in r.text
+
+
+def test_editable_copy_of_a_heic_photo(client, portal, tmp_path):
+    from pillow_heif import register_heif_opener
+    from PIL import Image
+
+    register_heif_opener()
+    csrf = set_up(client, portal)
+    heic = tmp_path / "IMG_0001.HEIC"
+    Image.new("RGB", (3000, 4000), (10, 120, 200)).save(heic)
+    with open(heic, "rb") as fh:
+        r = client.post("/posts/editable", data={"csrf": csrf}, files=[("file", ("IMG_0001.HEIC", fh, "image/heic"))])
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    import io
+    copy = Image.open(io.BytesIO(r.content))
+    assert copy.format == "JPEG" and copy.size == (1920, 2560)          # same shape, scaled for editing
+    assert portal.db.scalar("SELECT COUNT(*) FROM posts") == 0          # nothing stored
+    bad = client.post("/posts/editable", data={"csrf": csrf}, files=[("file", ("x.heic", b"nope", "image/heic"))])
+    assert bad.status_code == 400 and "an image the portal can read" in bad.text
+    assert client.post("/posts/editable", files=[("file", ("x.jpg", b"x", "image/jpeg"))]).status_code == 400

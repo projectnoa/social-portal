@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from . import engagement
 from .activity import recent
 from .dm import needs_reply, reply_window
 from .mailer import MailError
@@ -158,6 +159,7 @@ def gather(portal, start: int, end: int) -> dict:
         "token_expires_at": settings.get("ig_token_expires_at") if settings.get("ig_token") else None,
         "token_status": settings.get("ig_token_status"),
         "dm_last_ok_at": settings.get("dm_last_ok_at"),
+        "engagement": engagement.summary(portal, start, end),
         "schedule": describe(settings),
         "settings_url": portal.link("/settings#digest"),
     }

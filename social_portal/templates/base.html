@@ -7,6 +7,7 @@
 <title>{% block title %}Social portal{% endblock %}{% if unread_total %} ({{ unread_total }}){% endif %}</title>
 <link rel="stylesheet" href="/static/style.css?v={{ version }}">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+{% block scripts %}{% endblock %}
 <script src="/static/app.js?v={{ version }}" defer></script>
 </head>
 <body>
@@ -17,6 +18,7 @@
     <a href="/" {% if path == '/' %}class="on"{% endif %}>Dashboard</a>
     <a href="/inbox" {% if path.startswith('/inbox') %}class="on"{% endif %}>Inbox{% if unread_total %} <span class="badge">{{ unread_total }}</span>{% endif %}</a>
     <a href="/posts" {% if path.startswith('/posts') and path != '/posts/new' %}class="on"{% endif %}>Posts</a>
+    <a href="/engagement" {% if path.startswith('/engagement') %}class="on"{% endif %}>Likes &amp; comments</a>
     <a href="/activity" {% if path == '/activity' %}class="on"{% endif %}>Activity</a>
     <a href="/settings" {% if path == '/settings' %}class="on"{% endif %}>Settings</a>
     <a href="/posts/new" class="button small {% if path == '/posts/new' %}on{% endif %}">New post</a>
